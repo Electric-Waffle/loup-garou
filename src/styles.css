@@ -906,3 +906,23 @@ button.siege:hover { border-color: var(--accent); }
   .recap-tour ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .5mm; font-size: .85rem; }
   .recap-tour li { break-inside: avoid; }
 }
+
+/* ---------- Roulotte : le disque du Pok-ta-pok ---------- */
+/* La roue tourne jusqu'à --arret (posée en ligne par Roulotte.tsx), puis le verdict apparaît. */
+.roulotte { display: flex; align-items: center; gap: .8rem; margin: .5rem 0; }
+.roulotte-svg { flex: none; width: 7.5rem; height: auto; overflow: visible; }
+.roulotte-roue {
+  /* En unités du viewBox (200 x 200) : le centre de la roue. */
+  transform-origin: 100px 100px;
+  animation: roulotte-tour 3.6s cubic-bezier(.12, .7, .18, 1) both;
+}
+.roulotte-verdict { display: grid; gap: .4rem; flex: 1; min-width: 0; animation: roulotte-apparait .5s 3.7s both; }
+/* Roue déjà jouée (l'écran a changé de panneau) : à l'arrêt, verdict visible tout de suite. */
+.roulotte-arretee .roulotte-roue { animation: none; transform: rotate(var(--arret)); }
+.roulotte-arretee .roulotte-verdict { animation: none; }
+@keyframes roulotte-tour { from { transform: rotate(0deg); } to { transform: rotate(var(--arret)); } }
+@keyframes roulotte-apparait { from { opacity: 0; transform: translateY(.4rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .roulotte-roue { animation: none; transform: rotate(var(--arret)); }
+  .roulotte-verdict { animation: none; }
+}

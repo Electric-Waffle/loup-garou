@@ -158,6 +158,7 @@ export function App() {
       apparence: apparence,
       cartesActives: cartesActives(donnees),
       cartesFantomes: donnees.cartesFantomes,
+      totem: donnees.totem,
       relique: donnees.relique
     });
 

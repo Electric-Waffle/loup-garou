@@ -313,6 +313,10 @@ Tirés après l'élection du maire. L'oracle peut demander « Un autre » ou « 
 
 ---
 
+**Jeu de balle (roulotte)** : `roulotte` (Pok-ta-pok : le maire mise sa vie sur rouge/noir/vert, roue de 5 cases = 2/5, 2/5, 1/5 ; vert gagné = distance au non-villageois le plus proche, `moteur/distance.ts` partagé avec le Sourcier) et `roulotte-malefique` (Xibalba : joué par un loup MORT ; gagné = il enchante un joueur, perdu = `etatEvenements.loupsBridesNuit = tour + 1`, les loups ne font que manger ; vert gagné = en plus le pouvoir à usage unique de faire passer le vote, demandé tout de suite puis chaque matin). Nouveaux crochets d'`Evenement` : `acteur()` (qui joue, défaut = le maire), `possible()` (filtre le tirage), `fini()` (événement à plusieurs décisions : le moteur le valide à la dernière ; `evenementEntame` interdit alors « Un autre »). État : `partie.etatDuJour` (vidé à chaque événement : la balle, lue par `<Roulotte>` pour animer la roue) et `partie.etatEvenements` (persistant : `pouvoirDuVote`, `pouvoirDemandeLe`, `jourSaute`, `loupsBridesNuit`). `jourEstSaute()` lit à la fois la Larme et `etatEvenements.jourSaute`.
+
+**Pseudo-cartes** (`ALIAS_TOTEM_DON`, `ALIAS_TOTEM`, `ALIAS_POUVOIR_DU_VOTE` dans `partie.ts`) : décisions URGENTES qui ne sont ni un rôle ni la relique, reconnues par `decisionCourante()` / `jouer()` avant `ROLES`. **Totem d'immunité** (option de Préparer, `Donnees.totem` → `OptionsPartie.totem`) : la nuit 1 l'oracle donne le tag `totem` ; `ouvrirPhaseDeVote()` (le premier vote, un revote, un vote relancé) consulte le détenteur ; « utiliser » retire `totem`, donne `immunise` (expire à l'aube), annonce publique ; `voter()` refuse un `immunise` et son siège n'est pas cliquable.
+
 ### Les reliques (`src/moteur/reliques/`, un fichier chacune)
 Un modificateur de partie, choisi à la préparation (une seule par partie, `Partie.relique`, état dans `Partie.etatRelique`). Lore : le camp qui a perdu la partie précédente offre une relique à l'autre. Le Pyramide de Chichén Itzá (défaut) ne fait rien : la partie a toujours une relique, le moteur ne teste jamais « s'il y en a une ».
 

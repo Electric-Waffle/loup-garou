@@ -1,5 +1,5 @@
-import type { Partie } from "../partie";
-import type { Joueur, Role } from "../types";
+import { distanceDuPlusProche } from "../distance";
+import type { Role } from "../types";
 
 /**
  * SOURCIER : il teste un joueur une nuit, et apprend la nuit SUIVANTE à combien de places de lui se
@@ -65,21 +65,5 @@ const sourcier: Role = {
     moi.memoire.nuitDuResultat = partie.tour + 1;
   }
 };
-
-/**
- * Plus petite distance (en places, autour de la table des vivants) entre `teste` et un autre
- * non-villageois vivant. 0 s'il n'y en a aucun autre.
- */
-function distanceDuPlusProche(partie: Partie, teste: Joueur): number {
-  const table = partie.vivants(); // dans l'ordre des sièges, sans les morts
-  const depart = table.indexOf(teste);
-  const distances = table
-    .filter(j => j.id !== teste.id && partie.roleDe(j).camp !== "village")
-    .map(j => {
-      const ecart = Math.abs(table.indexOf(j) - depart);
-      return Math.min(ecart, table.length - ecart); // les deux sens du cercle
-    });
-  return distances.length ? Math.min(...distances) : 0;
-}
 
 export default sourcier;

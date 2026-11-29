@@ -54,6 +54,7 @@ export interface Donnees {
   nbLoups: number;                        // cartes du camp des loups à distribuer
   cartesFantomes: boolean;                // la nuit, appeler aussi les cartes activées non distribuées
   relique: string;                        // alias de la relique de la prochaine partie (reliques/index.ts)
+  totem: boolean;                         // totem d'immunité : donné la nuit 1, utilisable avant chaque vote
   ficheAuClic: boolean;                   // en partie, un clic sur un joueur ouvre la fiche de sa carte
 }
 
@@ -128,6 +129,8 @@ function parDefaut(): Donnees {
     // charger() le complète avec cette valeur grâce à la fusion « ...defaut, ...lu ».
     nbLoups: 2,
     cartesFantomes: false,
+    // Des réglages enregistrés avant le totem n'ont pas ce champ : charger() le complète avec cette valeur.
+    totem: false,
     // Le Pyramide de Chichén Itzá : aucun effet. Des réglages enregistrés avant les reliques n'ont pas ce champ :
     // charger() le complète avec cette valeur.
     // Désactivée par défaut : sans elle, un clic hors des cibles ne fait rien, comme avant.

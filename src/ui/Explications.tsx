@@ -236,6 +236,13 @@ function Regles() {
         Les pouvoirs laissent des marques sur les joueurs (mordu, protégé, amoureux, maudit…), visibles de l'oracle sur la table.
         C'est leur combinaison qui crée les cas particuliers expliqués plus bas.
       </p>
+      <h3>Le totem d'immunité (option)</h3>
+      <p>
+        Case à cocher dans <em>Préparer</em>. La première nuit, l'oracle donne un totem à un joueur, qui le garde en
+        secret, ou non. Avant chaque vote, le village ferme les yeux et le détenteur dit à l'oracle s'il l'utilise.
+        Le village rouvre ensuite les yeux : si le totem a été utilisé, tout le monde le sait, toutes les voix contre
+        lui sont annulées pour ce vote, et le totem disparaît. Un totem inutilisé reste valable pour les votes suivants.
+      </p>
       {/* Les amoureux sont expliqués dans la partie « Fin du jeu » (finsDuJeu.ts). */}
       <h3>Les cartes hybrides</h3>
       <p>{TEXTE_HYBRIDES}</p>
@@ -317,7 +324,7 @@ function FicheEvenement({ evenement, fermer }: { evenement: Evenement; fermer: (
           <h2>{evenement.titre}</h2>
           <div className="badges">
             {/* Ce que l'événement fait dans le moteur, lu dans ses champs. */}
-            {evenement.decision && <span className="badge">le maire désigne</span>}
+            {evenement.decision && <span className="badge">{evenement.acteur ? "un loup mort joue" : "le maire désigne"}</span>}
             {typeof evenement.minuteur === "number" && <span className="badge">débat de {evenement.minuteur} min</span>}
             {evenement.minuteur === null && <span className="badge">pas de minuteur</span>}
             {evenement.force && <span className="badge">imposé</span>}

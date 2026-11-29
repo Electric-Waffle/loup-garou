@@ -369,6 +369,17 @@ export function Preparation({
             Cartes fantômes
           </label>
 
+          {/* Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un ; avant chaque vote, il peut l'utiliser
+              (une seule fois) pour annuler toutes les voix contre lui. */}
+          <label className="champ-ligne">
+            <input
+              type="checkbox"
+              checked={donnees.totem}
+              onChange={evenement => modifier({ ...donnees, totem: evenement.target.checked })}
+            />
+            Totem d'immunité 🗿
+          </label>
+
           {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
           <label className="champ-ligne">
             <input

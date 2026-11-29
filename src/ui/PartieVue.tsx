@@ -43,6 +43,7 @@ import { Cadran, finDuCadran, TitreDeFin, type FinCadran } from "./Cadran";
 import { FicheCarte } from "./FicheCarte";
 import { decouperTag } from "./libelles";
 import { Modale } from "./Modale";
+import { Roulotte } from "./Roulotte";
 import { Visuel } from "./Visuel";
 
 /* =====================================================================================
@@ -64,6 +65,7 @@ const CAUSES: Record<string, string> = {
   peste: "emporté par la peste",
   isole: "dernier de la meute, dévoré par la nuit",
   conquistador: "abattu par le conquistador",
+  roulotte: "emporté par la balle du Pok-ta-pok",
   skinwalker: "mort dans la nuit"
 };
 
@@ -367,7 +369,8 @@ export function PartieVue({
     // Cliquable pendant le vote (s'il est vivant), ou s'il fait partie des cibles possibles.
     // L'élection du maire se joue comme le vote : un clic sur un joueur vivant.
     // Sauf-conduit (événement) : impossible à éliminer aujourd'hui, son siège n'est pas cliquable au vote.
-    const protegeParSaufConduit = enVote && partie.aTag(joueur, "sauf_conduit");
+    // Totem d'immunité utilisé : même effet, aucune voix ne compte contre lui.
+    const protegeParSaufConduit = enVote && (partie.aTag(joueur, "sauf_conduit") || partie.aTag(joueur, "immunise"));
     // Aberration : si tous les villageois sont horrifiés, aucun siège n'est cliquable au vote.
     const voteInterdit = enVote && partie.voteImpossible() !== undefined;
     const cliquablePourLeVote = (enVote || enElection) && joueur.vivant && !protegeParSaufConduit && !voteInterdit;
@@ -519,11 +522,14 @@ export function PartieVue({
                   <h2>{courante.titre}</h2>
                   {/* Les noms des joueurs qui portent cette carte (le maire, pour un événement). */}
                   <p className="aide">
-                    {courante.evenement ? "Le maire désigne : " : ""}
+                    {courante.evenement ? (partie.evenement?.acteur ? "À lui de jouer : " : "Le maire désigne : ") : ""}
                     {courante.porteurs.map(porteur => porteur.nom).join(", ")}
                   </p>
                 </div>
               </div>
+
+              {/* Roulotte : la roue de l'étape précédente reste visible pendant les décisions suivantes. */}
+              {courante.evenement && <Roulotte partie={partie} />}
 
               {courante.decision.message && <p>{courante.decision.message}</p>}
 
@@ -688,7 +694,9 @@ function EtapeDeJour({
       const applique = partie.evenementApplique;
       // Les infos publiques de l'événement (aucun événement actuel n'en donne à la validation, mais un futur événement le pourra), affichées l'une sous l'autre.
       // Celles de la nuit ont déjà été lues au rapport de l'aube.
-      const infosPubliques = partie.infosPubliques(["evenement"]);
+      // Roulotte : ses annonces sont lues par <Roulotte>, après l'arrêt de la roue (sinon elles la spoileraient).
+      const avecRoulotte = partie.etatDuJour.roulotte !== undefined;
+      const infosPubliques = avecRoulotte ? [] : partie.infosPubliques(["evenement"]);
       return (
         <section>
           <h2>Événement</h2>
@@ -705,8 +713,14 @@ function EtapeDeJour({
           {infosPubliques.map((texte, index) => (
             <p key={index} className="info-publique">{texte}</p>
           ))}
+          <Roulotte partie={partie} />
           <div className="panneau-pied">
-            {applique ? (
+            {applique && partie.jourEstSaute() ? (
+              // Un pouvoir a fait passer le vote (roulotte maléfique) : ni débat ni vote, on retourne à la nuit.
+              <button className="bouton bouton-principal bouton-large" onClick={() => agir(() => partie.nuitSuivante())}>
+                La nuit tombe (jour sauté)
+              </button>
+            ) : applique ? (
               <button className="bouton bouton-principal bouton-large" onClick={() => agir(() => partie.ouvrirDebat())}>
                 Ouvrir le débat
               </button>
@@ -791,6 +805,10 @@ function EtapeDeJour({
           {/* Rappels du Loup hypnotiseur : affichés seulement maintenant, jamais pendant le débat. */}
           {partie.rappelsDuVote().map((rappel, index) => (
             <p key={index} className="aide">⚠️ {rappel}</p>
+          ))}
+          {/* Annonces du vote : le totem d'immunité utilisé juste avant, que tout le monde doit savoir. */}
+          {partie.infosPubliques(["vote"]).map((texte, index) => (
+            <p key={index} className="info-publique">{texte}</p>
           ))}
           <div className="panneau-pied">
             {designe ? (

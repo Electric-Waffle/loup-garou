@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aube } from "./aube";
 import { composer } from "./distribution";
+import { EVENEMENTS } from "./evenements";
 import { Partie } from "./partie";
 import { donnerTag } from "./recevoir";
 import { LISTE_RELIQUES, RELIQUES } from "./reliques";
@@ -2185,4 +2186,234 @@ test("Fêtes des saisons : rappels du débat et du vote, et vague sans minuteur"
   const quatre = rappels("fete-quatre-saisons");
   assert.ok(quatre.debat.includes("vague") && quatre.debat.includes("onomatopées") && quatre.vote.includes("jambes"));
   assert.equal(quatre.duree, null);
+});
+
+/* ---------- Roulotte (Pok-ta-pok), roulotte maléfique, totem d'immunité ---------- */
+
+// Le tirage tombe sur la case i quand aleatoire() vaut (i + 0,5) / 5. Cases : 0 rouge, 1 noir, 2 rouge, 3 noir, 4 vert.
+const BALLE = { rouge: 0.1, noir: 0.3, vert: 0.9 };
+
+/** Un jour de partie à l'événement donné, le maire étant j1, SANS jouer l'événement. */
+function jourSurLEvenement(alias: string, aleatoire: () => number, roles = SIMPLE, avant?: (p: Partie) => void): Partie {
+  const p = partieAvec(roles, { aleatoire });
+  while (p.decisionCourante()) p.passer();
+  avant?.(p);
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire("j1");
+  p.ouvrirEvenement(alias);
+  return p;
+}
+
+test("Roulotte : la roue a 5 cases, 2 rouges, 2 noires, 1 verte, soit 2/5, 2/5, 1/5", () => {
+  const tirees = [0, 1, 2, 3, 4].map(i => {
+    const p = jourSurLEvenement("roulotte", () => (i + 0.5) / 5);
+    p.jouer({ id: "rouge", cibles: [] });
+    return (p.etatDuJour.roulotte as any).tombee;
+  });
+  assert.deepEqual(tirees, ["rouge", "noir", "rouge", "noir", "vert"]);
+});
+
+test("Roulotte : la balle tombe sur la couleur choisie, le maire reste en vie", () => {
+  const p = jourSurLEvenement("roulotte", () => BALLE.noir);
+  assert.equal(p.decisionCourante()?.moi?.id, "j1");
+  p.jouer({ id: "noir", cibles: [] });
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.equal(p.evenementApplique, true);
+  assert.ok(infosDe(p).some(t => t.includes("a vu juste")));
+});
+
+test("Roulotte : la balle tombe ailleurs, le maire meurt de la roulotte", () => {
+  const p = jourSurLEvenement("roulotte", () => BALLE.rouge);
+  p.jouer({ id: "noir", cibles: [] });
+  assert.equal(p.joueur("j1").vivant, false);
+  assert.equal(p.journal.find(e => e.type === "recu" && e.tag === "mort" && e.joueur === "j1")?.cause, "roulotte");
+  assert.ok(infosDe(p).some(t => t.includes("est éliminé")));
+});
+
+test("Roulotte : vert gagné, le maire apprend la distance au non-villageois le plus proche", () => {
+  // Le maire j1 est voisin du loup j0 : 1 place.
+  const p = jourSurLEvenement("roulotte", () => BALLE.vert);
+  p.jouer({ id: "vert", cibles: [] });
+  assert.equal(p.joueur("j1").vivant, true);
+  const balle = p.etatDuJour.roulotte as any;
+  assert.ok(balle.notesOracle.some((n: string) => n.includes("à 1 place de lui")), balle.notesOracle.join(" "));
+  // Même gagnée sur le rouge, aucune information.
+  const rouge = jourSurLEvenement("roulotte", () => BALLE.rouge);
+  rouge.jouer({ id: "rouge", cibles: [] });
+  assert.deepEqual((rouge.etatDuJour.roulotte as any).notesOracle, []);
+});
+
+test("Roulotte : un maire protégé de la mort survit, et l'annonce ne ment pas", () => {
+  // Un maire invulnérable (Loup vampire) survit : « il en réchappe de justesse ».
+  const p = jourSurLEvenement("roulotte", () => BALLE.rouge);
+  donnerTag(p, p.joueur("j1"), "invulnerable");
+  p.jouer({ id: "noir", cibles: [] });
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.ok(infosDe(p).some(t => t.includes("réchappe")), infosDe(p).join(" | "));
+});
+
+test("Roulotte maléfique : seulement tirée avec un loup mort, jouée par ce loup", () => {
+  const evenement = EVENEMENTS["roulotte-malefique"];
+  const sans = partieAvec(["loup", "loup", "villageois", "villageois"]);
+  assert.equal(evenement.possible!(sans), false);
+  const p = jourSurLEvenement("roulotte-malefique", () => BALLE.rouge, ["loup", "loup", "villageois", "villageois", "villageois"],
+    q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
+  assert.equal(evenement.possible!(p), true);
+  assert.equal(p.decisionCourante()?.moi?.id, "j0", "le loup mort joue, pas le maire");
+});
+
+test("Roulotte maléfique gagnée : le loup mort enchante un joueur, rien d'autre", () => {
+  const p = jourSurLEvenement("roulotte-malefique", () => BALLE.rouge, ["loup", "loup", "villageois", "villageois", "villageois"],
+    q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
+  p.jouer({ id: "rouge", cibles: [] });
+  assert.equal(p.evenementApplique, false, "il reste à désigner l'enchanté");
+  assert.throws(() => p.autreEvenement(), /commencé/);
+  const suite = p.decisionCourante()!;
+  assert.equal(suite.decision.choix[0].id, "enchanter");
+  p.jouer({ id: "enchanter", cibles: ["j3"] });
+  assert.equal(p.evenementApplique, true);
+  assert.ok(p.aTag(p.joueur("j3"), "enchante"));
+  assert.equal(p.loupsBrides(), false);
+  p.nuitSuivante();
+  assert.equal(p.loupsBrides(), false, "les loups gardent leurs pouvoirs");
+});
+
+test("Roulotte maléfique ratée : la nuit suivante, les loups ne peuvent que manger", () => {
+  const p = jourSurLEvenement("roulotte-malefique", () => BALLE.rouge, ["loup", "loup", "loup-hypnotiseur", "villageois", "villageois", "villageois"],
+    q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
+  p.jouer({ id: "noir", cibles: [] });
+  assert.equal(p.evenementApplique, true, "perdu : plus rien à décider");
+  p.nuitSuivante();
+  assert.equal(p.loupsBrides(), true);
+  const vues: Record<string, number> = {};
+  while (p.decisionCourante()) {
+    const d = p.decisionCourante()!;
+    vues[d.alias] = d.decision.choix.length;
+    p.passer();
+  }
+  assert.ok((vues["loup"] ?? 0) > 0, "la meute peut toujours choisir sa victime");
+  assert.equal(vues["loup-hypnotiseur"], 0, "l'hypnotiseur ne peut rien faire");
+  // La nuit d'après, tout redevient normal.
+  p.leverLeJour();
+  p.nuitSuivante();
+  assert.equal(p.loupsBrides(), false);
+});
+
+/** Roulotte maléfique gagnée sur le vert, jusqu'au choix du vote à passer. */
+function vertGagne(): Partie {
+  const p = jourSurLEvenement("roulotte-malefique", () => BALLE.vert, ["loup", "loup", "villageois", "villageois", "villageois"],
+    q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
+  p.jouer({ id: "vert", cibles: [] });
+  p.jouer({ id: "enchanter", cibles: ["j3"] });
+  assert.equal(p.evenementApplique, false, "il reste le vote à passer");
+  assert.deepEqual(p.decisionCourante()!.decision.choix.map(c => c.id), ["oui", "non"]);
+  return p;
+}
+
+test("Roulotte maléfique, vert gagné : le loup mort fait passer le vote tout de suite", () => {
+  const p = vertGagne();
+  p.jouer({ id: "oui", cibles: [] });
+  assert.equal(p.evenementApplique, true);
+  assert.equal(p.jourEstSaute(), true);
+  assert.ok(infosDe(p).some(t => t.includes("fait passer le vote")));
+  p.nuitSuivante();
+  assert.equal(p.tour, 2);
+  assert.equal(p.jourEstSaute(), false, "le jour sauté était celui du tour 1");
+});
+
+test("Roulotte maléfique, vert gagné : pas aujourd'hui, mais la question revient chaque matin, une seule fois utilisée", () => {
+  const p = vertGagne();
+  p.jouer({ id: "non", cibles: [] });
+  assert.equal(p.jourEstSaute(), false);
+  p.ouvrirDebat();
+  p.nuitSuivante();
+
+  // Matin suivant : la question est posée avant la suite de l'aube.
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  assert.equal(p.decisionCourante()?.alias, "pouvoir-du-vote");
+  assert.equal(p.decisionCourante()?.moi?.id, "j0");
+  p.jouer({ id: "non", cibles: [] });
+  p.suiteDeLAube();
+  assert.equal(p.phase, "evenement", "il ne le fait pas : la journée suit son cours");
+
+  // Le lendemain, on lui redemande ; il accepte, et le jour est sauté.
+  p.appliquerEvenement();
+  p.ouvrirDebat();
+  p.nuitSuivante();
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  assert.equal(p.decisionCourante()?.alias, "pouvoir-du-vote");
+  p.jouer({ id: "oui", cibles: [] });
+  assert.equal(p.jourEstSaute(), true);
+  p.suiteDeLAube();
+  assert.equal(p.phase, "nuit", "ni événement ni débat ni vote : la nuit suivante");
+
+  // Pouvoir à usage unique : plus jamais redemandé.
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  assert.equal(p.decisionCourante(), undefined);
+});
+
+test("Totem d'immunité : sans l'option, aucune décision ; avec, l'oracle le donne la nuit 1", () => {
+  const sans = partieAvec(SIMPLE);
+  assert.notEqual(sans.decisionCourante()?.alias, "totem-don");
+  const p = partieAvec(SIMPLE, { totem: true });
+  const don = p.decisionCourante()!;
+  assert.equal(don.alias, "totem-don");
+  assert.equal(don.urgente, true);
+  p.jouer({ id: "donner", cibles: ["j2"] });
+  assert.ok(p.aTag(p.joueur("j2"), "totem"));
+  assert.notEqual(p.decisionCourante()?.alias, "totem-don", "la nuit continue normalement");
+});
+
+/** Partie avec totem chez j2, au moment où le vote s'ouvre. */
+function voteAvecTotem(): Partie {
+  const p = partieAvec(SIMPLE, { totem: true });
+  p.jouer({ id: "donner", cibles: ["j2"] });
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire("j1");
+  p.ouvrirEvenement("soleil");
+  p.appliquerEvenement();
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  return p;
+}
+
+test("Totem d'immunité : avant le vote, le détenteur est consulté ; utilisé, plus aucune voix ne compte contre lui", () => {
+  const p = voteAvecTotem();
+  const question = p.decisionCourante()!;
+  assert.equal(question.alias, "totem");
+  assert.equal(question.moi?.id, "j2");
+  p.jouer({ id: "utiliser", cibles: [] });
+  assert.equal(p.aTag(p.joueur("j2"), "totem"), false, "le totem est consommé");
+  assert.ok(p.aTag(p.joueur("j2"), "immunise"));
+  assert.ok(p.infosPubliques(["vote"]).some(t => t.includes("a utilisé son totem")), "tout le monde le sait");
+  assert.ok(p.rappelsDuVote().some(r => r.includes("ne comptez aucune voix contre lui")));
+  assert.throws(() => p.voter("j2"), /totem/);
+  p.voter("j3");
+  assert.equal(p.joueur("j3").vivant, false);
+});
+
+test("Totem d'immunité : non utilisé, il reste, et le détenteur peut être voté ; on lui redemande au vote suivant", () => {
+  const p = voteAvecTotem();
+  p.jouer({ id: "non", cibles: [] });
+  assert.ok(p.aTag(p.joueur("j2"), "totem"));
+  assert.equal(p.aTag(p.joueur("j2"), "immunise"), false);
+  p.voter(null);
+  p.nuitSuivante();
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.ouvrirEvenement("soleil");
+  p.appliquerEvenement();
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  assert.equal(p.decisionCourante()?.alias, "totem");
 });

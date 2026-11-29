@@ -126,6 +126,8 @@ export const TAGS: Record<string, string> = {
   ecaille: "🐉 écaille (immunisé)",
   muet: "🔇 muet",
   votant: "🗳️ seul votant",
+  totem: "🗿 totem d'immunité",
+  immunise: "🗿 immunisé (totem utilisé)",
   mort: "⚰️ mort"
 };
 

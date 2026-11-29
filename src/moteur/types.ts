@@ -210,6 +210,20 @@ export interface Evenement {
   /** Rappel affiché à l'oracle à l'écran du vote (ex. « si le village n'élimine pas un loup… »). */
   rappelVote?: string;
 
+  /**
+   * Qui joue la décision de l'événement. Absent = le maire. La roulotte maléfique la donne à un loup MORT.
+   * POURQUOI un crochet et pas un champ : « le premier loup mort » dépend de la partie en cours.
+   */
+  acteur?(partie: Partie): Joueur | undefined;
+  /** L'événement peut-il être tiré aujourd'hui ? Absent = oui (la roulotte maléfique veut un loup mort). */
+  possible?(partie: Partie): boolean;
+  /**
+   * Événement à PLUSIEURS décisions (couleur, puis personne à enchanter, puis vote à passer) : false tant
+   * qu'il en reste. Absent = une seule décision. Le moteur rappelle alors decision() avec l'état mis à jour
+   * dans partie.etatDuJour, et ne valide l'événement qu'à la dernière.
+   */
+  fini?(partie: Partie): boolean;
+
   /** Rappel affiché à l'oracle à l'écran du DÉBAT (ex. « onomatopées seulement »). */
   rappelDebat?: string;
 

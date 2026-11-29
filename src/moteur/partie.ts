@@ -26,6 +26,7 @@ export interface OptionsPartie {
   cartesActives?: string[];  // cartes activées dans Options, distribuées ou non
   cartesFantomes?: boolean;  // appeler la nuit les cartes activées que personne n'a reçues
   relique?: string;          // alias de la relique de la partie ; absent = la Pyramide de Chichén Itzá (aucun effet)
+  totem?: boolean;           // totem d'immunité : donné la nuit 1, utilisable avant chaque vote
 }
 
 export interface DecisionCourante {
@@ -49,6 +50,18 @@ export interface DecisionCourante {
  * et jouer() le reconnaissent avant de chercher un rôle.
  */
 const ALIAS_RELIQUE = "relique";
+
+/**
+ * Pseudo-cartes : des décisions URGENTES qui ne sont ni un rôle ni la relique, mais une règle de la partie.
+ * Même principe que ALIAS_RELIQUE : decisionCourante() et jouer() les reconnaissent avant de chercher un rôle.
+ *   totem-don      : la nuit 1, l'oracle donne le totem d'immunité ;
+ *   totem          : avant chaque vote, le détenteur du totem l'utilise-t-il ?
+ *   pouvoir-du-vote : chaque matin, le loup mort de la roulotte maléfique fait-il passer le vote ?
+ */
+const ALIAS_TOTEM_DON = "totem-don";
+const ALIAS_TOTEM = "totem";
+const ALIAS_POUVOIR_DU_VOTE = "pouvoir-du-vote";
+const PSEUDO_CARTES = [ALIAS_TOTEM_DON, ALIAS_TOTEM, ALIAS_POUVOIR_DU_VOTE];
 
 const TAGS_BLOQUANTS: Record<string, string> = {
   enchante: "enchanté, il garde les yeux fermés",
@@ -77,6 +90,12 @@ export class Partie {
   attente: { alias: string; joueur: string }[] = []; // décisions urgentes (Chasseur…)
   evenement?: Evenement;
   evenementApplique = false;                         // l'effet de l'événement du jour a eu lieu
+  evenementEntame = false;                           // une décision de l'événement a déjà été jouée : il ne peut plus être remplacé
+  /** Ce que l'événement du jour retient d'une décision à l'autre (la balle de la roulotte). Vidé à chaque nouvel événement. */
+  etatDuJour: Record<string, any> = {};
+  /** Ce que les événements retiennent d'un jour à l'autre (le pouvoir du loup mort, la nuit bridée, le jour sauté). */
+  etatEvenements: Record<string, any> = {};
+  private totemActif: boolean;                       // option de la partie : un totem d'immunité circule
   peutRevoter = false;                               // l'événement propose un second vote (Coup double)
   private aRevote = false;                           // le second vote du jour a déjà eu lieu
   reportDuSablier?: number;                          // secondes restantes, pour le débat du lendemain
@@ -104,6 +123,7 @@ export class Partie {
     this.apparence = options.apparence ?? {};
     this.aleatoire = options.aleatoire ?? Math.random;
     this.cartesFantomes = options.cartesFantomes ?? false;
+    this.totemActif = options.totem ?? false;
     // POURQUOI le repli sur le défaut si l'alias est inconnu : des réglages enregistrés peuvent citer
     // une relique supprimée du code depuis ; mieux vaut la Pyramide de Chichén Itzá qu'une partie qui plante.
     this.relique = RELIQUES[options.relique ?? RELIQUE_PAR_DEFAUT] ?? RELIQUES[RELIQUE_PAR_DEFAUT];
@@ -333,6 +353,8 @@ export class Partie {
           moi, porteurs: this.relique.porteurs?.(this) ?? [moi], decision: this.relique.decision!(this), urgente: true
         };
       }
+      const pseudo = this.decisionDePseudoCarte(urgente.alias);
+      if (pseudo) return { ...pseudo, urgente: true };
       const role = this.role(urgente.alias);
       return { ...this.carte(urgente.alias), moi, porteurs: [moi], decision: role.decision!(this, moi), urgente: true };
     }
@@ -364,9 +386,15 @@ export class Partie {
     const tags = estUneEtape ? { enchante: TAGS_BLOQUANTS.enchante } : TAGS_BLOQUANTS;
     const raisons = porteurs.map(j => this.raisonDuBlocage(j, tags));
     const tousBloques = raisons.every(raison => raison !== undefined);
-    const decision = tousBloques
-      ? this.decisionSansAction(alias, raisons[0]!)
-      : this.role(alias).decision!(this, moi);
+    // Roulotte maléfique ratée : cette nuit, les loups ne font que manger. Toute carte du camp des loups
+    // autre que la meute elle-même (barbare, hypnotiseur, voyante, amoureux, salamandre…) n'agit pas.
+    // POURQUOI ici : comme l'enchantement, la règle vaut pour les rôles présents et futurs, sans les toucher.
+    const bridee = this.loupsBrides() && !estUneEtape && alias !== "loup" && this.role(alias).camp === "loups";
+    const decision = bridee
+      ? this.decisionSansAction(alias, "la roulotte maléfique les a ratés : cette nuit, les loups ne peuvent que manger")
+      : tousBloques
+        ? this.decisionSansAction(alias, raisons[0]!)
+        : this.role(alias).decision!(this, moi);
     return { ...this.carte(alias), moi, porteurs, decision, urgente: false };
   }
 
@@ -381,15 +409,16 @@ export class Partie {
    */
   private decisionDeLEvenement(): DecisionCourante | undefined {
     const evenement = this.evenement;
-    const maire = this.joueursAvecTag("maire")[0];
-    if (!evenement?.decision || this.evenementApplique || !maire) return undefined;
+    // Le maire, sauf si l'événement désigne un autre acteur (un loup mort pour la roulotte maléfique).
+    const acteur = evenement?.acteur ? evenement.acteur(this) : this.joueursAvecTag("maire")[0];
+    if (!evenement?.decision || this.evenementApplique || !acteur) return undefined;
     return {
       alias: evenement.alias,
       titre: evenement.titre,
       image: evenement.image,
-      moi: maire,
-      porteurs: [maire],
-      decision: evenement.decision(this, maire),
+      moi: acteur,
+      porteurs: [acteur],
+      decision: evenement.decision(this, acteur),
       urgente: false,
       evenement: true
     };
@@ -417,6 +446,14 @@ export class Partie {
       throw new Error(`« ${option.label} » demande ${nbCibles(option.cible)} cible(s).`);
     }
 
+    // Pseudo-carte (totem, pouvoir du loup mort) : une règle de la partie, pas un rôle.
+    if (PSEUDO_CARTES.includes(courante.alias)) {
+      this.attente.shift();
+      this.log({ type: "action", source: courante.alias, joueur: courante.moi?.id, texte: `${courante.titre} : ${choix.id}` });
+      this.jouerPseudoCarte(courante.alias, choix, courante.moi);
+      return;
+    }
+
     // Une carte fantôme n'a aucun choix : l'option a déjà été refusée plus haut. Ce test rassure TypeScript.
     if (!courante.moi) throw new Error("Carte fantôme : seul « Passer » est possible.");
 
@@ -424,9 +461,14 @@ export class Partie {
     if (courante.evenement) {
       const evenement = this.evenement!;
       this.log({ type: "action", source: evenement.alias, texte: `${evenement.titre} : ${choix.id}` });
+      this.evenementEntame = true;
       appliquerResultat(this, evenement.agir?.(choix, this, courante.moi), `evenement:${evenement.alias}`);
+      // Événement à plusieurs décisions : il n'est validé qu'à la dernière ; la suivante s'affiche d'elle-même.
+      if (evenement.fini && !evenement.fini(this)) return;
       this.evenementApplique = true;
       appliquerResultat(this, this.relique.apresEvenement?.(this, evenement), `relique:${this.relique.alias}`);
+      // Un événement qui tue (la roulotte) peut finir la partie ; sauf si un Chasseur doit encore tirer.
+      if (!this.attente.length) this.verifier();
       return;
     }
 
@@ -462,9 +504,7 @@ export class Partie {
     }
     if (courante.urgente) this.attente.shift();
     else this.file.shift();
-    // Titre de la relique, ou du rôle : ROLES ne connaît pas l'alias de la relique.
-    const titre = courante.alias === ALIAS_RELIQUE ? this.relique.titre : this.titre(courante.alias);
-    this.log({ type: "passe", source: courante.alias, texte: `${titre} : passe` });
+    this.log({ type: "passe", source: courante.alias, texte: `${courante.titre} : passe` });
   }
 
   /* ================= Déroulé ================= */
@@ -515,6 +555,11 @@ export class Partie {
       .sort((a, b) => (a.priorite ?? 999) - (b.priorite ?? 999))
       .map(r => r.alias);
 
+    // Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un, avant toutes les cartes.
+    if (this.totemActif && this.tour === 1) {
+      this.attente.push({ alias: ALIAS_TOTEM_DON, joueur: this.joueurs[0].id });
+    }
+
     // La relique peut ouvrir sa décision dès le début de la nuit (la Boussole de Xibalba). Elle passe
     // avant toutes les cartes : decisionCourante() lit `attente` avant `file`.
     const ouvreur = this.relique.debutDeNuit?.(this);
@@ -542,6 +587,15 @@ export class Partie {
   suiteDeLAube(): void {
     if (this.attente.length) throw new Error("Une décision est en attente.");
     if (this.verifier()) return;
+    // Roulotte maléfique gagnée sur le vert : chaque matin, le loup mort peut faire passer le vote, une seule
+    // fois. FLUX : la décision s'ouvre ici ; l'oracle reclique ensuite sur le même bouton, qui va alors plus loin
+    // (pouvoirDemandeLe empêche de la reposer le même jour).
+    const loupMort = this.loupsMorts()[0];
+    if (loupMort && this.etatEvenements.pouvoirDuVote && this.etatEvenements.pouvoirDemandeLe !== this.tour && !this.jourEstSaute()) {
+      this.etatEvenements.pouvoirDemandeLe = this.tour;
+      this.attente.push({ alias: ALIAS_POUVOIR_DU_VOTE, joueur: loupMort.id });
+      return;
+    }
     // Larme d'Ixchel : pas d'élection, d'événement, de débat ni de vote ; on retourne à la nuit.
     // FLUX : nuitSuivante() refait la vérification de victoire (sans effet, déjà faite) puis passe au tour suivant.
     if (this.jourEstSaute()) {
@@ -555,7 +609,87 @@ export class Partie {
 
   /** Le jour d'aujourd'hui est-il sauté (Larme d'Ixchel utilisée par les loups cette nuit) ? */
   jourEstSaute(): boolean {
-    return this.etatRelique.jourSaute === this.tour;
+    return this.etatRelique.jourSaute === this.tour || this.etatEvenements.jourSaute === this.tour;
+  }
+
+  /** Cette nuit, les loups ne peuvent que manger (roulotte maléfique ratée la veille) ? */
+  loupsBrides(): boolean {
+    return this.etatEvenements.loupsBridesNuit === this.tour;
+  }
+
+  /** Les loups morts, dans l'ordre des sièges. « Loup » au sens du camp : les cartes hybrides passées chez les loups comptent. */
+  loupsMorts(): Joueur[] {
+    return this.joueurs.filter(j => !j.vivant && this.roleDe(j).camp === "loups");
+  }
+
+  /* ---------- Pseudo-cartes : totem d'immunité et pouvoir du loup mort ---------- */
+
+  /** Description de la décision d'une pseudo-carte, dans la forme de decisionCourante() (sans « urgente »). */
+  private decisionDePseudoCarte(alias: string): Omit<DecisionCourante, "urgente"> | undefined {
+    if (alias === ALIAS_TOTEM_DON) {
+      return {
+        alias, titre: "Totem d'immunité", image: "🗿", porteurs: [],
+        decision: {
+          message: "Première nuit : donnez le totem d'immunité à un joueur, discrètement ou devant tout le monde. Avant chaque vote, il pourra l'utiliser une fois pour annuler toutes les voix contre lui.",
+          choix: [{ id: "donner", label: "Donner le totem", cible: "un_joueur" }]
+        }
+      };
+    }
+    if (alias === ALIAS_TOTEM) {
+      const detenteur = this.joueursAvecTag("totem")[0];
+      return {
+        alias, titre: "Totem d'immunité", image: "🗿", moi: detenteur, porteurs: detenteur ? [detenteur] : [],
+        decision: {
+          message: `Avant le vote : le village ferme les yeux. ${detenteur?.nom ?? "Le détenteur"} lève la main s'il utilise son totem. Puis le village rouvre les yeux et vote.`,
+          choix: [
+            { id: "utiliser", label: "Il utilise le totem", cible: "aucune" },
+            { id: "non", label: "Il ne l'utilise pas", cible: "aucune" }
+          ]
+        }
+      };
+    }
+    if (alias === ALIAS_POUVOIR_DU_VOTE) {
+      const loupMort = this.loupsMorts()[0];
+      return {
+        alias, titre: "Roulotte maléfique", image: "🎡", moi: loupMort, porteurs: loupMort ? [loupMort] : [],
+        decision: {
+          message: `${loupMort?.nom ?? "Le loup mort"} a gagné sur le vert : il peut faire passer le vote d'aujourd'hui, une seule fois. Le fait-il ce matin ?`,
+          choix: [
+            { id: "oui", label: "Faire passer le vote aujourd'hui", cible: "aucune" },
+            { id: "non", label: "Pas aujourd'hui", cible: "aucune" }
+          ]
+        }
+      };
+    }
+    return undefined;
+  }
+
+  /** L'effet du choix de l'oracle sur une pseudo-carte. */
+  private jouerPseudoCarte(alias: string, choix: ChoixFait, moi?: Joueur): void {
+    if (alias === ALIAS_TOTEM_DON) {
+      appliquerResultat(this, { donner: [{ tag: "totem", a: choix.cibles[0] }] }, "totem");
+    } else if (alias === ALIAS_TOTEM && choix.id === "utiliser" && moi) {
+      // Le totem est consommé ; « immunise » dure jusqu'à l'aube et couvre donc un éventuel second vote.
+      this.retirerTag(moi, "totem", 0);
+      appliquerResultat(this, {
+        donner: [{ tag: "immunise", a: moi.id, meta: { expire: "aube" } }],
+        infos: [{ pour: "tous", texte: `${moi.nom} a utilisé son totem d'immunité : tous les votes contre lui sont annulés.` }]
+      }, "totem");
+    } else if (alias === ALIAS_POUVOIR_DU_VOTE && choix.id === "oui") {
+      this.etatEvenements.pouvoirDuVote = false; // usage unique
+      this.etatEvenements.jourSaute = this.tour;
+      this.ajouterInfo({ pour: "tous", texte: `${moi?.nom ?? "Un loup mort"} fait passer le vote : il n'y aura ni débat ni vote aujourd'hui.` });
+    }
+  }
+
+  /**
+   * Ouvre la phase de vote. Avec le totem d'immunité, le détenteur est consulté AVANT chaque vote (le
+   * premier, un revote, un vote relancé) : la décision s'affiche à la place de l'écran du vote.
+   */
+  private ouvrirPhaseDeVote(): void {
+    this.changerPhase("vote");
+    const detenteur = this.joueursAvecTag("totem")[0];
+    if (detenteur) this.attente.push({ alias: ALIAS_TOTEM, joueur: detenteur.id });
   }
 
   /** Vrai si aucun joueur VIVANT n'a le tag "maire" : il faut en élire un. */
@@ -578,6 +712,8 @@ export class Partie {
   ouvrirEvenement(alias?: string): void {
     this.changerPhase("evenement");
     this.evenementApplique = false;
+    this.evenementEntame = false;
+    this.etatDuJour = {};
     this.dureeImposee = undefined;
     this.peutRevoter = false;
     this.aRevote = false;
@@ -614,7 +750,7 @@ export class Partie {
   }
 
   private tirerEvenement(exclure?: string): Evenement | undefined {
-    return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure));
+    return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure && e.possible?.(this) !== false));
   }
 
   private choisirEvenement(evenement: Evenement | undefined): void {
@@ -624,6 +760,7 @@ export class Partie {
 
   private verifierRemplacable(): void {
     if (this.evenementApplique) throw new Error("L'événement a déjà eu lieu.");
+    if (this.evenementEntame) throw new Error("L'événement est commencé : il faut aller au bout de ses décisions.");
     if (this.evenement?.force) throw new Error(`${this.evenement.titre} ne peut être ni remplacé ni passé.`);
   }
 
@@ -655,7 +792,7 @@ export class Partie {
   ouvrirVote(secondesRestantes?: number): void {
     const doitReporter = this.evenement?.reporteLeTempsRestant && this.reportDuSablier === undefined;
     if (doitReporter && secondesRestantes !== undefined) this.reportDuSablier = secondesRestantes;
-    this.changerPhase("vote");
+    this.ouvrirPhaseDeVote();
   }
 
   /**
@@ -668,6 +805,9 @@ export class Partie {
     // ATTENTION : vérifié AVANT tout changement d'état, pour que l'oracle puisse recliquer.
     if (id && this.aTag(this.joueur(id), "sauf_conduit")) {
       throw new Error(`${this.joueur(id).nom} a trouvé asile au temple : il ne peut pas être éliminé aujourd'hui.`);
+    }
+    if (id && this.aTag(this.joueur(id), "immunise")) {
+      throw new Error(`${this.joueur(id).nom} a utilisé son totem d'immunité : aucun vote ne compte contre lui.`);
     }
     const interdiction = this.voteImpossible();
     if (id && interdiction) throw new Error(interdiction);
@@ -709,7 +849,7 @@ export class Partie {
     this.voteEnSuspens = undefined;
     if (relancer) {
       this.log({ type: "info", texte: `Le vote contre ${this.joueur(id).nom} est relancé.` });
-      this.changerPhase("vote");
+      this.ouvrirPhaseDeVote();
       return;
     }
     this.executerLeVote(id);
@@ -770,7 +910,7 @@ export class Partie {
     if (!this.peutRevoter) throw new Error("Aucun second vote n'est proposé.");
     this.peutRevoter = false;
     this.aRevote = true;
-    this.changerPhase("vote");
+    this.ouvrirPhaseDeVote();
   }
 
   nuitSuivante(): void {
@@ -871,6 +1011,9 @@ export class Partie {
       if (hypnotiseur?.vivant) {
         rappels.push(`Faire pointer ${joueur.nom} vers le même joueur que ${hypnotiseur.nom} : il est dirigé.`);
       }
+    }
+    for (const joueur of this.joueursAvecTag("immunise")) {
+      rappels.push(`${joueur.nom} a utilisé son totem d'immunité : ne comptez aucune voix contre lui.`);
     }
     for (const joueur of this.joueursAvecTag("sauf_conduit")) {
       rappels.push(`${joueur.nom} a trouvé asile au temple : il ne peut pas être éliminé aujourd'hui.`);
