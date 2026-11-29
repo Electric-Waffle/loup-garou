@@ -2,6 +2,8 @@ import { aube } from "./aube";
 import { melanger, type Aleatoire } from "./distribution";
 import { appliquerResultat, tourDeCarte } from "./donner";
 import { EVENEMENTS, LISTE_EVENEMENTS } from "./evenements";
+import { ALIAS_JEUX, decisionDesJeux, jouerLesJeux, lancerLesJeux } from "./jeux-de-la-mort";
+import { braiseExplosee, exploserLaBraise, passerLaBraise, porteurDeLaBraise } from "./patate";
 import { donnerTag } from "./recevoir";
 import { RELIQUE_PAR_DEFAUT, RELIQUES } from "./reliques";
 import { ROLES } from "./roles";
@@ -61,7 +63,7 @@ const ALIAS_RELIQUE = "relique";
 const ALIAS_TOTEM_DON = "totem-don";
 const ALIAS_TOTEM = "totem";
 const ALIAS_POUVOIR_DU_VOTE = "pouvoir-du-vote";
-const PSEUDO_CARTES = [ALIAS_TOTEM_DON, ALIAS_TOTEM, ALIAS_POUVOIR_DU_VOTE];
+const PSEUDO_CARTES = [ALIAS_TOTEM_DON, ALIAS_TOTEM, ALIAS_POUVOIR_DU_VOTE, ALIAS_JEUX];
 
 const TAGS_BLOQUANTS: Record<string, string> = {
   enchante: "enchanté, il garde les yeux fermés",
@@ -449,7 +451,11 @@ export class Partie {
     // Pseudo-carte (totem, pouvoir du loup mort) : une règle de la partie, pas un rôle.
     if (PSEUDO_CARTES.includes(courante.alias)) {
       this.attente.shift();
-      this.log({ type: "action", source: courante.alias, joueur: courante.moi?.id, texte: `${courante.titre} : ${choix.id}` });
+      // ATTENTION : les jeux de la mort ne journalisent PAS le choix : le meneur joue sans connaître le compteur,
+      // et le journal (qu'il lit) permettrait de le reconstituer.
+      if (courante.alias !== ALIAS_JEUX) {
+        this.log({ type: "action", source: courante.alias, joueur: courante.moi?.id, texte: `${courante.titre} : ${choix.id}` });
+      }
       this.jouerPseudoCarte(courante.alias, choix, courante.moi);
       return;
     }
@@ -554,6 +560,8 @@ export class Partie {
       // Sans priorité : en fin de nuit, après toutes les cartes numérotées.
       .sort((a, b) => (a.priorite ?? 999) - (b.priorite ?? 999))
       .map(r => r.alias);
+    // Après les jeux de la mort : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
+    if (this.etatEvenements.jeuxDeLaMort) this.file = ["loup"];
 
     // Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un, avant toutes les cartes.
     if (this.totemActif && this.tour === 1) {
@@ -626,6 +634,7 @@ export class Partie {
 
   /** Description de la décision d'une pseudo-carte, dans la forme de decisionCourante() (sans « urgente »). */
   private decisionDePseudoCarte(alias: string): Omit<DecisionCourante, "urgente"> | undefined {
+    if (alias === ALIAS_JEUX) return decisionDesJeux(this);
     if (alias === ALIAS_TOTEM_DON) {
       return {
         alias, titre: "Totem d'immunité", image: "🗿", porteurs: [],
@@ -675,12 +684,93 @@ export class Partie {
         donner: [{ tag: "immunise", a: moi.id, meta: { expire: "aube" } }],
         infos: [{ pour: "tous", texte: `${moi.nom} a utilisé son totem d'immunité : tous les votes contre lui sont annulés.` }]
       }, "totem");
+    } else if (alias === ALIAS_JEUX) {
+      jouerLesJeux(this, choix.id);
     } else if (alias === ALIAS_POUVOIR_DU_VOTE && choix.id === "oui") {
       this.etatEvenements.pouvoirDuVote = false; // usage unique
       this.etatEvenements.jourSaute = this.tour;
       this.ajouterInfo({ pour: "tous", texte: `${moi?.nom ?? "Un loup mort"} fait passer le vote : il n'y aura ni débat ni vote aujourd'hui.` });
     }
   }
+
+  /* ---------- Jeux qui remplacent le vote : Jeux de la mort, braise sacrée ---------- */
+
+  /**
+   * Un jeu (compteur des jeux de la mort, explosion de la braise) désigne un perdant : il meurt COMME S'IL AVAIT ÉTÉ
+   * VOTÉ. Même chemin que le vote : donnerTag("mort", cause "vote"), donc le Loup vampire meurt, l'ignifugé résiste,
+   * et l'or paie la mort ; puis les crochets de fin de vote.
+   * @param perdant undefined : personne n'est éliminé (le meneur a perdu les jeux de la mort)
+   * @param annonce le texte public, lu au résultat du vote
+   * @param retour la phase où revenir si l'or a payé la mort (le jeu recommence)
+   * @returns true si le jour est conclu ; false si la mort a été consommée par l'or
+   * POURQUOI pas voter() : voter() refuse un joueur sous totem ou sous asile, et un village horrifié ; un jeu
+   * n'a pas ces garde-fous, et sa consommation de l'or ne mène pas à une plaidoirie mais à un nouveau jeu.
+   * ATTENTION : avantVote (le Beau Parleur maire qui regarde la carte) n'est pas appelé : rien à regarder, c'est un jeu.
+   */
+  conclureUnJeuDuVote(perdant: Joueur | undefined, { annonce, retour }: { annonce: string; retour: "vote" | "debat" }): boolean {
+    // ATTENTION : la phase change AVANT la mort, car morts() liste les morts depuis le début de la phase.
+    this.changerPhase("resultat_vote");
+    this.plaidoirie = undefined;
+    this.peutRevoter = false;
+    this.ajouterInfo({ pour: "tous", texte: annonce });
+    if (!perdant) {
+      this.finDuVote(undefined);
+      return true;
+    }
+    const issue = donnerTag(this, perdant, "mort", { source: "vote", cause: "vote" });
+    if (issue === "consomme") {
+      this.changerPhase(retour);
+      return false;
+    }
+    this.finDuVote(issue === "accepte" ? perdant : undefined);
+    return true;
+  }
+
+  /**
+   * Conséquence des jeux de la mort, jusqu'à la fin de la partie : tous les pouvoirs sont perdus. Les loups
+   * deviennent de simples Loups-Garous ; tous les autres vivants (Fou, Skinwalker, Aberration compris) de simples
+   * villageois. Plus d'événement que le Soleil (tirerEvenement) et nuits réduites à la morsure (commencerNuit).
+   * ATTENTION : les morts gardent leur carte, déjà révélée. Les tags restent (amoureux, maire, peste…) : seuls
+   * les pouvoirs des CARTES disparaissent, pas ce qui est déjà arrivé aux joueurs ; les marques qui n'ont de sens
+   * qu'avec une carte disparue (« imite », « horrifie ») sont retirées.
+   */
+  perdreLesPouvoirs(): void {
+    this.etatEvenements.jeuxDeLaMort = true;
+    this.etatEvenements.pouvoirsEnAttente = true;
+    this.ajouterInfo({
+      pour: "tous",
+      texte: "Les jeux de la mort ont tout changé : plus aucun pouvoir. Il ne reste que des Loups-Garous et des villageois, et plus d'événement que le Soleil."
+    });
+  }
+
+  /**
+   * La perte des pouvoirs a lieu à la tombée de la nuit (nuitSuivante), pas tout de suite.
+   * POURQUOI : à la fin du jeu, des décisions peuvent encore attendre (le tir d'un Chasseur qui vient de mourir,
+   * la question du Stratège). Ce sont des suites de CE jour, avec les pouvoirs d'aujourd'hui : on convertit
+   * seulement quand elles sont toutes réglées.
+   */
+  private appliquerLaPerteDesPouvoirs(): void {
+    if (!this.etatEvenements.pouvoirsEnAttente) return;
+    this.etatEvenements.pouvoirsEnAttente = false;
+    this.cartesFantomes = false; // plus aucune carte à appeler la nuit, même pour faire semblant
+    for (const joueur of this.vivants()) {
+      joueur.role = this.roleDe(joueur).camp === "loups" ? "loup" : "villageois";
+      joueur.memoire = this.role(joueur.role).init?.() ?? {};
+      joueur.tags = joueur.tags.filter(t => t.type !== "imite" && t.type !== "horrifie");
+    }
+  }
+
+  /** Le porteur de la braise sacrée et le moment où il l'a reçue, ou undefined s'il n'y en a pas. Jamais les seuils d'explosion. */
+  braise(): { detenteur: Joueur; depuis: number } | undefined {
+    const porteur = porteurDeLaBraise(this);
+    return porteur ? { detenteur: this.joueur(porteur.detenteur), depuis: porteur.depuis } : undefined;
+  }
+  /** Le temps d'explosion de la braise est-il atteint après `ecoule` secondes de débat ? */
+  braiseDoitExploser(ecoule: number): boolean {
+    return this.phase === "debat" && !this.plaidoirie && braiseExplosee(this, ecoule);
+  }
+  exploserLaBraise(ecoule: number): void { exploserLaBraise(this, ecoule); }
+  passerLaBraise(versId: string, ecoule: number): void { passerLaBraise(this, versId, ecoule); }
 
   /**
    * Ouvre la phase de vote. Avec le totem d'immunité, le détenteur est consulté AVANT chaque vote (le
@@ -750,6 +840,8 @@ export class Partie {
   }
 
   private tirerEvenement(exclure?: string): Evenement | undefined {
+    // Après les jeux de la mort, plus aucun événement que le Soleil.
+    if (this.etatEvenements.jeuxDeLaMort) return EVENEMENTS.soleil;
     return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure && e.possible?.(this) !== false));
   }
 
@@ -792,6 +884,12 @@ export class Partie {
   ouvrirVote(secondesRestantes?: number): void {
     const doitReporter = this.evenement?.reporteLeTempsRestant && this.reportDuSablier === undefined;
     if (doitReporter && secondesRestantes !== undefined) this.reportDuSablier = secondesRestantes;
+    // Jeux de la mort : le jeu remplace le vote (et la consultation du totem : il n'y a aucune voix à annuler).
+    if (this.evenement?.remplaceLeVote) {
+      this.changerPhase("vote");
+      lancerLesJeux(this);
+      return;
+    }
     this.ouvrirPhaseDeVote();
   }
 
@@ -915,6 +1013,8 @@ export class Partie {
 
   nuitSuivante(): void {
     if (this.attente.length) throw new Error("Une décision est en attente.");
+    // AVANT la vérification : sans pouvoirs, le Fou ou le Skinwalker ne peuvent plus gagner.
+    this.appliquerLaPerteDesPouvoirs();
     if (this.verifier()) return;
     this.tour++;
     this.commencerNuit();

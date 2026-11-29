@@ -324,6 +324,7 @@ function FicheEvenement({ evenement, fermer }: { evenement: Evenement; fermer: (
           <h2>{evenement.titre}</h2>
           <div className="badges">
             {/* Ce que l'événement fait dans le moteur, lu dans ses champs. */}
+            {evenement.remplaceLeVote && <span className="badge">remplace le vote</span>}
             {evenement.decision && <span className="badge">{evenement.acteur ? "un loup mort joue" : "le maire désigne"}</span>}
             {typeof evenement.minuteur === "number" && <span className="badge">débat de {evenement.minuteur} min</span>}
             {evenement.minuteur === null && <span className="badge">pas de minuteur</span>}

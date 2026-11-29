@@ -211,6 +211,12 @@ export interface Evenement {
   rappelVote?: string;
 
   /**
+   * L'événement REMPLACE le vote : « Passer au vote » lance son jeu à la place (Jeux de la mort).
+   * `bouton` est le libellé du bouton de fin de débat.
+   */
+  remplaceLeVote?: { bouton: string };
+
+  /**
    * Qui joue la décision de l'événement. Absent = le maire. La roulotte maléfique la donne à un loup MORT.
    * POURQUOI un crochet et pas un champ : « le premier loup mort » dépend de la partie en cours.
    */

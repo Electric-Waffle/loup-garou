@@ -2417,3 +2417,165 @@ test("Totem d'immunité : non utilisé, il reste, et le détenteur peut être vo
   p.ouvrirVote();
   assert.equal(p.decisionCourante()?.alias, "totem");
 });
+
+/* ---------- Jeux de la mort et braise sacrée (patate chaude) ---------- */
+
+/** Un débat à l'événement donné, validé, avec le hasard fixé à 0. */
+function debatAvecEvenement(alias: string, roles = SIMPLE): Partie {
+  const p = partieAvec(roles, { aleatoire: () => 0 });
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire("j1");
+  p.ouvrirEvenement(alias);
+  p.appliquerEvenement();
+  p.ouvrirDebat();
+  return p;
+}
+
+test("Jeux de la mort : « Passer au vote » lance le jeu, chaque joueur à son tour, le meneur en dernier", () => {
+  const p = debatAvecEvenement("jeux-de-la-mort");
+  assert.equal(p.evenement?.remplaceLeVote?.bouton, "Lancer les jeux de la mort");
+  p.ouvrirVote();
+  const vus: (string | undefined)[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = p.decisionCourante()!;
+    assert.equal(d.alias, "jeux-de-la-mort");
+    assert.equal(d.urgente, true);
+    assert.deepEqual(d.decision.choix.map(c => c.id), ["1", "2", "3"]);
+    assert.ok(!/\b50\b/.test(d.decision.message ?? ""), "le nombre restant n'est jamais affiché");
+    vus.push(d.moi?.id);
+    assert.deepEqual(d.porteurs.map(j => j.id), d.moi ? [d.moi.id] : [], "le siège du joueur est en surbrillance");
+    p.jouer({ id: "1", cibles: [] });
+  }
+  assert.deepEqual(vus, ["j0", "j1", "j2", "j3", "j4", undefined, "j0"], "le meneur joue après le dernier joueur");
+  assert.equal(p.journal.some(e => e.source === "jeux-de-la-mort" && e.type === "action"), false, "les choix ne sont pas journalisés");
+});
+
+test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, puis plus aucun pouvoir", () => {
+  const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "fou", "skinwalker", "villageois"]);
+  p.ouvrirVote();
+  // 6 joueurs + le meneur = 7 tours par cycle. 17 tours de 3 = 51 : le 17e tour (index 16 mod 7 = 2) perd.
+  let tours = 0;
+  while (p.phase === "vote") { p.jouer({ id: "3", cibles: [] }); tours++; }
+  assert.equal(tours, 17);
+  assert.equal(p.phase, "resultat_vote");
+  assert.equal(p.joueur("j2").vivant, false, "le perdant meurt");
+  assert.equal(p.journal.find(e => e.type === "recu" && e.tag === "mort")?.cause, "vote");
+  // Les pouvoirs sont perdus à la tombée de la nuit : tout le monde devient banal.
+  assert.equal(p.joueur("j1").role, "voyante", "pas avant la fin des décisions du jour");
+  p.nuitSuivante();
+  assert.deepEqual(p.vivants().map(j => j.role), ["loup", "villageois", "villageois", "villageois", "villageois"]);
+  // Plus que le Soleil, et la nuit ne demande que les loups.
+  p.ouvrirEvenement();
+  assert.equal(p.evenement?.alias, "soleil");
+  p.autreEvenement();
+  assert.equal(p.evenement?.alias, "soleil");
+  p.nuitSuivante();
+  assert.deepEqual(p.file, ["loup"]);
+});
+
+test("Jeux de la mort : si le meneur retire le dernier nombre, personne n'est éliminé, mais le jeu a quand même lieu", () => {
+  const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "villageois", "villageois"]);
+  p.ouvrirVote();
+  // 5 joueurs + le meneur = 6 tours par cycle : 17 tours (15 fois 3 et 2 fois 1 = 47), le 18e est le meneur.
+  for (let i = 1; i <= 17; i++) p.jouer({ id: i <= 15 ? "3" : "1", cibles: [] });
+  assert.equal(p.decisionCourante()?.moi, undefined, "c'est au meneur");
+  p.jouer({ id: "3", cibles: [] });
+  assert.equal(p.phase, "resultat_vote");
+  assert.equal(p.vivants().length, 5, "personne ne meurt");
+  p.nuitSuivante();
+  assert.equal(p.joueur("j1").role, "villageois", "la Voyante a perdu son pouvoir");
+});
+
+test("Jeux de la mort : le perdant qui a de l'or le dépense, le compteur repart de 50, les pouvoirs restent", () => {
+  const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "villageois", "villageois", "villageois"]);
+  donnerTag(p, p.joueur("j2"), "or");
+  p.ouvrirVote();
+  while (p.phase === "vote" && p.joueur("j2").tags.some(t => t.type === "or")) p.jouer({ id: "3", cibles: [] });
+  assert.equal(p.phase, "vote", "la mort est payée : le jeu continue");
+  assert.equal(p.joueur("j2").vivant, true);
+  assert.equal(p.joueur("j1").role, "voyante", "les pouvoirs ne sont pas encore perdus");
+  // Le compteur est reparti de 50 : un nouveau jeu complet, qui finit cette fois par une mort.
+  let tours = 0;
+  while (p.phase === "vote") { p.jouer({ id: "3", cibles: [] }); tours++; }
+  assert.ok(tours >= 17 && tours <= 18, `un nouveau jeu de 50 (tours : ${tours})`);
+  p.nuitSuivante();
+  assert.equal(p.joueur("j1").role, "villageois");
+});
+
+test("Braise sacrée : un porteur au hasard, débat de 5 minutes, seuils secrets", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  assert.equal(p.dureeDuDebat(3), 5);
+  assert.ok(p.aTag(p.joueur("j0"), "braise"));
+  assert.equal(p.braise()!.detenteur.id, "j0");
+  assert.equal(p.braise()!.depuis, 0);
+  assert.deepEqual(Object.keys(p.braise()!).sort(), ["depuis", "detenteur"], "ni le nombre de passages ni le temps ne sortent du moteur");
+});
+
+test("Braise sacrée : elle explose au passage prévu entre les mains de celui qui la passe, et le vote saute", () => {
+  const p = debatAvecEvenement("patate-chaude"); // hasard à 0 : explose au 4e passage
+  p.passerLaBraise("j1", 10);
+  p.passerLaBraise("j2", 20);
+  p.passerLaBraise("j3", 30);
+  assert.equal(p.braise()!.detenteur.id, "j3");
+  assert.equal(p.aTag(p.joueur("j0"), "braise"), false, "le tag suit la braise");
+  assert.ok(p.aTag(p.joueur("j3"), "braise"));
+  p.passerLaBraise("j4", 40); // 4e passage, gardée 10 s : explose
+  assert.equal(p.joueur("j3").vivant, false, "celui qui passait meurt");
+  assert.equal(p.phase, "resultat_vote", "le débat s'arrête, le vote saute");
+  assert.ok(infosDe(p).some(t => t.includes("explose entre les mains de J3")));
+  p.nuitSuivante();
+  assert.equal(p.tour, 2);
+});
+
+test("Braise sacrée : qui la garde plus de 20 secondes ne risque rien au passage, et le nombre est retiré", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  p.passerLaBraise("j1", 10);
+  p.passerLaBraise("j2", 20);
+  p.passerLaBraise("j3", 30);
+  p.passerLaBraise("j4", 60); // 4e passage prévu, mais gardée 30 s : il a lieu sans exploser
+  assert.equal(p.phase, "debat");
+  assert.equal(p.braise()!.detenteur.id, "j4");
+  // Nouveau nombre entre 5 et 20 : avec le hasard à 0, le 5e passage.
+  p.passerLaBraise("j0", 70);
+  assert.equal(p.joueur("j4").vivant, false);
+});
+
+test("Braise sacrée : au 20e passage, elle explose quoi qu'il arrive", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  p.etatDuJour.braise.passes = 19;
+  p.etatDuJour.braise.cible = 20;
+  p.passerLaBraise("j1", 500); // gardée très longtemps : le plafond l'emporte
+  assert.equal(p.joueur("j0").vivant, false);
+  assert.equal(p.phase, "resultat_vote");
+});
+
+test("Braise sacrée : elle explose aussi par le temps, chez celui qui la tient", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  assert.equal(p.braiseDoitExploser(179), false);
+  assert.equal(p.braiseDoitExploser(180), true);
+  p.exploserLaBraise(180);
+  assert.equal(p.joueur("j0").vivant, false);
+  assert.equal(p.phase, "resultat_vote");
+  assert.equal(p.braiseDoitExploser(500), false, "plus de débat, plus d'explosion");
+});
+
+test("Braise sacrée : l'or paie la mort, la braise est rechargée et le débat continue", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  donnerTag(p, p.joueur("j0"), "or");
+  p.exploserLaBraise(180);
+  assert.equal(p.joueur("j0").vivant, true);
+  assert.equal(p.phase, "debat");
+  assert.equal(p.braiseDoitExploser(180), false, "un nouveau temps d'explosion, plus tard");
+  assert.equal(p.braise()!.detenteur.id, "j0");
+});
+
+test("Braise sacrée : on ne la passe pas à soi-même, ni à un mort, ni hors du débat", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  assert.throws(() => p.passerLaBraise("j0", 10), /autre joueur/);
+  donnerTag(p, p.joueur("j2"), "mort", { cause: "poison" });
+  assert.throws(() => p.passerLaBraise("j2", 10), /autre joueur/);
+  p.ouvrirVote();
+  assert.throws(() => p.passerLaBraise("j1", 10), /débat/);
+});

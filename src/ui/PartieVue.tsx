@@ -45,6 +45,7 @@ import { decouperTag } from "./libelles";
 import { Modale } from "./Modale";
 import { Roulotte } from "./Roulotte";
 import { Visuel } from "./Visuel";
+import { ATTENTE_AVANT_DE_PASSER } from "../moteur/patate";
 
 /* =====================================================================================
  *  1. Libellés
@@ -188,6 +189,9 @@ export function PartieVue({
   // POURQUOI : au téléphone, un pouce qui glisse sur la table éliminerait le mauvais joueur, sans
   // retour possible (il n'y a pas de bouton « annuler »).
   const [designe, setDesigne] = useState<string | null>(null);
+  // Braise sacrée : l'oracle a appuyé sur « Passer la braise » et choisit qui la reçoit. La valeur est le temps de
+  // débat écoulé à cet instant (le minuteur est en pause jusqu'à la fin du choix). null = pas de passage en cours.
+  const [passage, setPassage] = useState<number | null>(null);
   // Téléphone : le panneau du meneur se replie pour laisser toute la place à la table.
   const [panneauReplie, setPanneauReplie] = useState(false);
   const [journalOuvert, setJournalOuvert] = useState(false);
@@ -211,6 +215,7 @@ export function PartieVue({
     setCibles([]);
     setErreur(null);
     setDesigne(null);
+    setPassage(null);
     // Une nouvelle étape réclame l'attention du meneur : le panneau se rouvre de lui-même.
     setPanneauReplie(false);
     // ATTENTION : le <div> défilant est le MÊME d'une étape à l'autre (React le réutilise), il garde
@@ -268,6 +273,8 @@ export function PartieVue({
   }
 
   const enVote = partie.phase === "vote";
+  // Pendant un passage de braise, les sièges se touchent comme au vote : un appui désigne, un bouton confirme.
+  const enPassage = partie.phase === "debat" && passage !== null;
   const enElection = partie.phase === "election";
   const estNuit = partie.phase === "nuit";
 
@@ -281,7 +288,7 @@ export function PartieVue({
    * Sinon : l'ajoute à la sélection ou l'en retire.
    */
   function cliquerJoueur(idJoueur: string) {
-    if (enVote || enElection) {
+    if (enVote || enElection || enPassage) {
       setDesigne(dejaDesigne => (dejaDesigne === idJoueur ? null : idJoueur));
       return;
     }
@@ -373,9 +380,13 @@ export function PartieVue({
     const protegeParSaufConduit = enVote && (partie.aTag(joueur, "sauf_conduit") || partie.aTag(joueur, "immunise"));
     // Aberration : si tous les villageois sont horrifiés, aucun siège n'est cliquable au vote.
     const voteInterdit = enVote && partie.voteImpossible() !== undefined;
-    const cliquablePourLeVote = (enVote || enElection) && joueur.vivant && !protegeParSaufConduit && !voteInterdit;
+    // Jeux de la mort : le vote est remplacé par une décision urgente, les sièges ne se touchent pas.
+    const jeuEnCours = enVote && courante !== undefined;
+    const porteurDeLaBraise = partie.braise()?.detenteur.id === joueur.id;
+    const cliquablePourLeVote = (enVote || enElection) && joueur.vivant && !protegeParSaufConduit && !voteInterdit && !jeuEnCours;
+    const cliquablePourLaBraise = enPassage && joueur.vivant && !porteurDeLaBraise;
     const cliquableCommeCible = possibles.includes(joueur.id);
-    const estCliquable = cliquablePourLeVote || cliquableCommeCible;
+    const estCliquable = cliquablePourLeVote || cliquableCommeCible || cliquablePourLaBraise;
 
     // Sans onClick, Table affiche le siège comme un simple <div> non cliquable.
     let auClic: (() => void) | undefined = undefined;
@@ -612,7 +623,7 @@ export function PartieVue({
               </div>
             </section>
           ) : (
-            <EtapeDeJour partie={partie} agir={agir} dureeDebat={dureeDebat} quitter={quitter} designe={designe} />
+            <EtapeDeJour partie={partie} agir={agir} dureeDebat={dureeDebat} quitter={quitter} designe={designe} passage={passage} setPassage={setPassage} />
           )}
 
           {erreur && <p className="erreur">{erreur}</p>}
@@ -648,7 +659,9 @@ function EtapeDeJour({
   agir,
   dureeDebat,
   quitter,
-  designe
+  designe,
+  passage,
+  setPassage
 }: {
   partie: Partie;
   agir: (action: () => void) => void;
@@ -656,6 +669,9 @@ function EtapeDeJour({
   quitter: () => void;
   /** Vote ou élection : le joueur touché sur la table, en attente de confirmation. */
   designe: string | null;
+  /** Braise sacrée : le temps de débat écoulé au clic sur « Passer la braise », ou null. */
+  passage: number | null;
+  setPassage: (ecoule: number | null) => void;
 }) {
   const nomDuDesigne = designe ? partie.joueur(designe).nom : undefined;
 
@@ -665,6 +681,10 @@ function EtapeDeJour({
   // ATTENTION : déclaré AVANT le switch. Un hook doit être appelé à chaque rendu, dans le même
   // ordre ; dans un case, il ne le serait que pendant le débat.
   const secondesRestantes = useRef<number | undefined>(undefined);
+  // Braise sacrée : le temps de débat écoulé. Dans un état, pour que le bouton « Passer la braise » s'active à
+  // 10 secondes ; dans une ref, pour que le rappel du minuteur lise toujours la dernière valeur.
+  const [ecoule, setEcoule] = useState(0);
+  const ecouleRef = useRef(0);
 
   switch (partie.phase) {
     // La file de la nuit est vide (sinon une décision serait affichée à la place).
@@ -771,6 +791,16 @@ function EtapeDeJour({
         !j.vivant && (j.role === "pretre" || j.role === "pretre-impur") && !partie.aTag(j, "impuissant"));
       const rappelPretre = pretreMort && !partie.aBesoinDUnMaire();
       const duree = partie.dureeDuDebat(dureeDebat);
+      // Braise sacrée (pas pendant une plaidoirie : seul l'accusé parle). Les seuils d'explosion restent dans le moteur.
+      const braise = accuse ? undefined : partie.braise();
+      const attenteRestante = braise ? Math.max(0, ATTENTE_AVANT_DE_PASSER - (ecoule - braise.depuis)) : 0;
+      /** Chaque seconde de débat : le moteur dit si le temps d'explosion est atteint. */
+      function aChaqueSeconde(ecouleesMaintenant: number) {
+        ecouleRef.current = ecouleesMaintenant;
+        if (!braise) return;
+        setEcoule(ecouleesMaintenant);
+        if (partie.braiseDoitExploser(ecouleesMaintenant)) agir(() => partie.exploserLaBraise(ecouleesMaintenant));
+      }
       return (
         <section>
           <h2>{accuse ? `Plaidoirie de ${accuse.nom}` : "Débat"}</h2>
@@ -784,13 +814,43 @@ function EtapeDeJour({
           {/* Le minuteur reste dans le pied : on doit le voir et le mettre en pause sans défiler. */}
           <div className="panneau-pied">
             {duree !== null && (
-              <Minuteur minutes={duree} surChangement={secondes => { secondesRestantes.current = secondes; }} />
+              <Minuteur
+                minutes={duree}
+                surChangement={secondes => { secondesRestantes.current = secondes; }}
+                surTic={aChaqueSeconde}
+                pauseExterne={passage !== null}
+              />
+            )}
+            {/* Braise sacrée : « Passer la braise », puis on touche le receveur sur la table. Le minuteur est en pause. */}
+            {braise && passage === null && (
+              <button
+                className="bouton bouton-large"
+                disabled={attenteRestante > 0}
+                onClick={() => setPassage(ecouleRef.current)}
+              >
+                🔥 Passer la braise ({braise.detenteur.nom}){attenteRestante > 0 ? ` · dans ${attenteRestante} s` : ""}
+              </button>
+            )}
+            {braise && passage !== null && (
+              <>
+                <p>Touche sur la table le joueur qui reçoit la braise. Le minuteur est en pause.</p>
+                {designe && (
+                  <button
+                    className="bouton bouton-principal bouton-large"
+                    onClick={() => agir(() => partie.passerLaBraise(designe, passage))}
+                  >
+                    Donner la braise à {nomDuDesigne}
+                  </button>
+                )}
+                <button className="bouton bouton-discret bouton-large" onClick={() => setPassage(null)}>Annuler</button>
+              </>
             )}
             <button
               className="bouton bouton-principal bouton-large"
+              disabled={passage !== null}
               onClick={() => agir(() => partie.ouvrirVote(duree === null ? undefined : secondesRestantes.current))}
             >
-              Passer au vote
+              {partie.evenement?.remplaceLeVote?.bouton ?? "Passer au vote"}
             </button>
           </div>
         </section>
@@ -996,10 +1056,23 @@ function RapportDesMorts({ partie, agir }: { partie: Partie; agir: (action: () =
  * @param minutes durée de départ (peut être fractionnaire : la suite du Sablier)
  * @param surChangement appelée avec le temps restant à chaque changement (Sablier)
  */
-function Minuteur({ minutes, surChangement }: { minutes: number; surChangement?: (secondes: number) => void }) {
+function Minuteur({ minutes, surChangement, surTic, pauseExterne = false }: {
+  minutes: number;
+  surChangement?: (secondes: number) => void;
+  /** Appelée à chaque seconde RÉELLEMENT écoulée (pause et « +1 min » ne la faussent pas) : la braise sacrée. */
+  surTic?: (secondesEcoulees: number) => void;
+  /** Le parent met le décompte en pause (le temps de choisir qui reçoit la braise). */
+  pauseExterne?: boolean;
+}) {
   // Math.round : 125 / 60 * 60 peut donner 124,99999… en virgule flottante.
   const [secondesRestantes, setSecondesRestantes] = useState(Math.round(minutes * 60));
   const [enMarche, setEnMarche] = useState(true);
+  // Secondes écoulées depuis le début, hors pauses. Une ref : elle ne doit pas redessiner l'écran.
+  const ecoulees = useRef(0);
+  // POURQUOI une ref vers surTic : l'intervalle est créé une fois ; sans elle, il appellerait la version du
+  // rappel du PREMIER rendu (closure périmée), qui lit un état de la partie déjà dépassé.
+  const dernierTic = useRef(surTic);
+  dernierTic.current = surTic;
 
   const estTermine = secondesRestantes <= 0;
 
@@ -1018,7 +1091,7 @@ function Minuteur({ minutes, surChangement }: { minutes: number; surChangement?:
   // ATTENTION : "+1 min" à 00:00 fait repasser estTermine de true à false : l'effet est
   // relancé et le décompte reprend. C'est voulu.
   useEffect(() => {
-    if (!enMarche || estTermine) {
+    if (!enMarche || pauseExterne || estTermine) {
       return; // en pause ou terminé : pas d'intervalle, donc rien à nettoyer
     }
 
@@ -1027,12 +1100,19 @@ function Minuteur({ minutes, surChangement }: { minutes: number; surChangement?:
     // capturée au lancement de l'effet (closure) et le compteur resterait bloqué.
     const identifiantIntervalle = setInterval(() => {
       setSecondesRestantes(valeurPrecedente => Math.max(0, valeurPrecedente - 1));
+      ecoulees.current += 1;
+      dernierTic.current?.(ecoulees.current);
     }, 1000);
 
     return () => {
       clearInterval(identifiantIntervalle);
     };
-  }, [enMarche, estTermine]);
+  }, [enMarche, pauseExterne, estTermine]);
+
+  // Au montage : le parent apprend que le compte repart de zéro (un second débat, une plaidoirie).
+  useEffect(() => {
+    dernierTic.current?.(0);
+  }, []);
 
   // FLUX : le temps restant ne vit QUE dans ce composant. Pour que « Passer au vote » le lise,
   // on le remonte au parent par une fonction de rappel, après chaque changement.

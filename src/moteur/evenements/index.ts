@@ -12,10 +12,12 @@ import feteHiver from "./fete-hiver";
 import fetePrintemps from "./fete-printemps";
 import feteQuatreSaisons from "./fete-quatre-saisons";
 import coupDouble from "./coup-double";
+import jeuxDeLaMort from "./jeux-de-la-mort";
 import marcheNoir from "./marche-noir";
 import murmures from "./murmures";
 import pantomime from "./pantomime";
 import passation from "./passation";
+import patateChaude from "./patate-chaude";
 import roulotte from "./roulotte";
 import roulotteMalefique from "./roulotte-malefique";
 import { sablier, sablierSuite } from "./sablier";
@@ -53,6 +55,9 @@ export const LISTE_EVENEMENTS: Evenement[] = [
   // Jeu de balle : le maire, ou un loup mort, mise sur une couleur
   roulotte,
   roulotteMalefique,
+  // Jeux : ils remplacent le vote, ou le font sauter
+  jeuxDeLaMort,
+  patateChaude,
   // Minuteur du débat
   sablier,
   urgence,
