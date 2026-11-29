@@ -19,6 +19,7 @@ const patateChaude: Evenement = {
     "Au bout de 10 secondes, il peut la donner à quelqu'un d'autre : l'oracle appuie sur « Passer la braise », puis touche le joueur qui la reçoit. Le minuteur s'arrête le temps de choisir, et seulement ce temps-là.",
     "La braise peut exploser de deux façons, que seul l'oracle ignore autant que les joueurs : au bout d'un certain nombre de passages (entre 4 et 15), ou après un certain temps de débat (à partir de 3 minutes).",
     "Celui qui garde la braise plus de 20 secondes avant de la passer ne risque pas l'explosion au passage : elle n'éclate que dans les mains de qui se dépêche. Au 20e passage, elle explose quoi qu'il arrive.",
+    "Le meneur peut aussi la recevoir : n'importe quel joueur peut la lui passer. Il ne la passe ensuite qu'au maire, ou à un joueur au hasard s'il n'y a pas de maire. Si elle lui explose entre les mains, il « meurt » : personne n'est éliminé, mais c'est l'apocalypse. Plus d'autre événement que le Soleil, tous les pouvoirs perdus (loups simples, villageois simples), nuits réduites à la morsure. Seule la mort du meneur la déclenche.",
     "Celui qui la tient quand elle explose meurt comme s'il avait été voté : le Loup vampire meurt, celui qui est ignifugé résiste, celui qui a de l'or le dépense et la braise est rechargée. Le débat s'arrête, il n'y a pas de vote : la nuit tombe.",
     "Si elle n'a pas explosé quand le débat se termine, le vote a lieu comme d'habitude."
   ],

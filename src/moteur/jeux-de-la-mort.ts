@@ -15,8 +15,8 @@ import type { DecisionCourante, Partie } from "./partie";
  * c'est tout l'intérêt. Le choix de chaque joueur n'est donc pas journalisé non plus (voir Partie.jouer).
  * ATTENTION : si le perdant paie avec son or, la mort est consommée : le compteur repart de 50 et le jeu
  * reprend au joueur suivant.
- * ATTENTION : si le meneur perd, il « meurt » : personne n'est éliminé. Le jeu a tout de même eu lieu,
- * donc ses conséquences s'appliquent (Partie.perdreLesPouvoirs).
+ * ATTENTION : si le meneur perd, il « meurt » : personne n'est éliminé, mais c'est l'APOCALYPSE (Partie.perdreLesPouvoirs :
+ * plus de pouvoirs, plus d'événements que le Soleil). Quand c'est un joueur qui perd, il meurt simplement : rien d'autre ne change.
  */
 export const ALIAS_JEUX = "jeux-de-la-mort";
 
@@ -92,5 +92,6 @@ export function jouerLesJeux(partie: Partie, choixId: string): void {
     ouvrirLeTour(partie);
     return;
   }
-  partie.perdreLesPouvoirs();
+  // L'apocalypse : seulement si c'est le meneur qui « meurt ».
+  if (!perdant) partie.perdreLesPouvoirs();
 }

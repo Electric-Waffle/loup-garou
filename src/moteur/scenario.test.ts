@@ -2452,7 +2452,7 @@ test("Jeux de la mort : « Passer au vote » lance le jeu, chaque joueur à son 
   assert.equal(p.journal.some(e => e.source === "jeux-de-la-mort" && e.type === "action"), false, "les choix ne sont pas journalisés");
 });
 
-test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, puis plus aucun pouvoir", () => {
+test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, et rien d'autre ne change", () => {
   const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "fou", "skinwalker", "villageois"]);
   p.ouvrirVote();
   // 6 joueurs + le meneur = 7 tours par cycle. 17 tours de 3 = 51 : le 17e tour (index 16 mod 7 = 2) perd.
@@ -2462,20 +2462,14 @@ test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, pu
   assert.equal(p.phase, "resultat_vote");
   assert.equal(p.joueur("j2").vivant, false, "le perdant meurt");
   assert.equal(p.journal.find(e => e.type === "recu" && e.tag === "mort")?.cause, "vote");
-  // Les pouvoirs sont perdus à la tombée de la nuit : tout le monde devient banal.
-  assert.equal(p.joueur("j1").role, "voyante", "pas avant la fin des décisions du jour");
+  // Un JOUEUR qui perd meurt simplement : pas d'apocalypse.
   p.nuitSuivante();
-  assert.deepEqual(p.vivants().map(j => j.role), ["loup", "villageois", "villageois", "villageois", "villageois"]);
-  // Plus que le Soleil, et la nuit ne demande que les loups.
-  p.ouvrirEvenement();
-  assert.equal(p.evenement?.alias, "soleil");
-  p.autreEvenement();
-  assert.equal(p.evenement?.alias, "soleil");
-  p.nuitSuivante();
-  assert.deepEqual(p.file, ["loup"]);
+  assert.deepEqual(p.vivants().map(j => j.role), ["loup", "voyante", "fou", "skinwalker", "villageois"]);
+  assert.ok(p.file.includes("voyante"), "la nuit est normale");
+  assert.equal(p.etatEvenements.apocalypse, undefined);
 });
 
-test("Jeux de la mort : si le meneur retire le dernier nombre, personne n'est éliminé, mais le jeu a quand même lieu", () => {
+test("Jeux de la mort : si le meneur retire le dernier nombre, personne n'est éliminé, mais c'est l'apocalypse", () => {
   const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "villageois", "villageois"]);
   p.ouvrirVote();
   // 5 joueurs + le meneur = 6 tours par cycle : 17 tours (15 fois 3 et 2 fois 1 = 47), le 18e est le meneur.
@@ -2484,11 +2478,19 @@ test("Jeux de la mort : si le meneur retire le dernier nombre, personne n'est é
   p.jouer({ id: "3", cibles: [] });
   assert.equal(p.phase, "resultat_vote");
   assert.equal(p.vivants().length, 5, "personne ne meurt");
+  assert.ok(infosDe(p).some(t => t.includes("apocalypse")));
   p.nuitSuivante();
   assert.equal(p.joueur("j1").role, "villageois", "la Voyante a perdu son pouvoir");
+  // Plus que le Soleil, et la nuit ne demande que les loups.
+  assert.deepEqual(p.file, ["loup"]);
+  p.nuitSuivante();
+  p.ouvrirEvenement();
+  assert.equal(p.evenement?.alias, "soleil");
+  p.autreEvenement();
+  assert.equal(p.evenement?.alias, "soleil");
 });
 
-test("Jeux de la mort : le perdant qui a de l'or le dépense, le compteur repart de 50, les pouvoirs restent", () => {
+test("Jeux de la mort : le perdant qui a de l'or le dépense, le compteur repart de 50", () => {
   const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "villageois", "villageois", "villageois"]);
   donnerTag(p, p.joueur("j2"), "or");
   p.ouvrirVote();
@@ -2501,16 +2503,16 @@ test("Jeux de la mort : le perdant qui a de l'or le dépense, le compteur repart
   while (p.phase === "vote") { p.jouer({ id: "3", cibles: [] }); tours++; }
   assert.ok(tours >= 17 && tours <= 18, `un nouveau jeu de 50 (tours : ${tours})`);
   p.nuitSuivante();
-  assert.equal(p.joueur("j1").role, "villageois");
+  assert.equal(p.joueur("j1").role, "voyante", "un joueur qui perd ne déclenche pas l'apocalypse");
 });
 
 test("Braise sacrée : un porteur au hasard, débat de 5 minutes, seuils secrets", () => {
   const p = debatAvecEvenement("patate-chaude");
   assert.equal(p.dureeDuDebat(3), 5);
   assert.ok(p.aTag(p.joueur("j0"), "braise"));
-  assert.equal(p.braise()!.detenteur.id, "j0");
+  assert.equal(p.braise()!.detenteur!.id, "j0");
   assert.equal(p.braise()!.depuis, 0);
-  assert.deepEqual(Object.keys(p.braise()!).sort(), ["depuis", "detenteur"], "ni le nombre de passages ni le temps ne sortent du moteur");
+  assert.deepEqual(Object.keys(p.braise()!).sort(), ["chezLeMeneur", "depuis", "detenteur"], "ni le nombre de passages ni le temps ne sortent du moteur");
 });
 
 test("Braise sacrée : elle explose au passage prévu entre les mains de celui qui la passe, et le vote saute", () => {
@@ -2518,7 +2520,7 @@ test("Braise sacrée : elle explose au passage prévu entre les mains de celui q
   p.passerLaBraise("j1", 10);
   p.passerLaBraise("j2", 20);
   p.passerLaBraise("j3", 30);
-  assert.equal(p.braise()!.detenteur.id, "j3");
+  assert.equal(p.braise()!.detenteur!.id, "j3");
   assert.equal(p.aTag(p.joueur("j0"), "braise"), false, "le tag suit la braise");
   assert.ok(p.aTag(p.joueur("j3"), "braise"));
   p.passerLaBraise("j4", 40); // 4e passage, gardée 10 s : explose
@@ -2536,7 +2538,7 @@ test("Braise sacrée : qui la garde plus de 20 secondes ne risque rien au passag
   p.passerLaBraise("j3", 30);
   p.passerLaBraise("j4", 60); // 4e passage prévu, mais gardée 30 s : il a lieu sans exploser
   assert.equal(p.phase, "debat");
-  assert.equal(p.braise()!.detenteur.id, "j4");
+  assert.equal(p.braise()!.detenteur!.id, "j4");
   // Nouveau nombre entre 5 et 20 : avec le hasard à 0, le 5e passage.
   p.passerLaBraise("j0", 70);
   assert.equal(p.joueur("j4").vivant, false);
@@ -2568,7 +2570,7 @@ test("Braise sacrée : l'or paie la mort, la braise est rechargée et le débat 
   assert.equal(p.joueur("j0").vivant, true);
   assert.equal(p.phase, "debat");
   assert.equal(p.braiseDoitExploser(180), false, "un nouveau temps d'explosion, plus tard");
-  assert.equal(p.braise()!.detenteur.id, "j0");
+  assert.equal(p.braise()!.detenteur!.id, "j0");
 });
 
 test("Braise sacrée : on ne la passe pas à soi-même, ni à un mort, ni hors du débat", () => {
@@ -2578,4 +2580,44 @@ test("Braise sacrée : on ne la passe pas à soi-même, ni à un mort, ni hors d
   assert.throws(() => p.passerLaBraise("j2", 10), /autre joueur/);
   p.ouvrirVote();
   assert.throws(() => p.passerLaBraise("j1", 10), /débat/);
+});
+
+test("Braise sacrée : n'importe qui peut la passer au meneur, qui ne la repasse qu'au maire", () => {
+  const p = debatAvecEvenement("patate-chaude"); // j0 la tient, le maire est j1
+  p.passerLaBraise("meneur", 10);
+  assert.equal(p.braise()!.chezLeMeneur, true);
+  assert.equal(p.braise()!.detenteur, undefined);
+  assert.equal(p.aTag(p.joueur("j0"), "braise"), false, "le tag a quitté le joueur");
+  p.passerLaBraise(undefined, 20); // le meneur la passe : au maire
+  assert.equal(p.braise()!.detenteur!.id, "j1");
+  assert.ok(p.aTag(p.joueur("j1"), "braise"));
+});
+
+test("Braise sacrée : sans maire, le meneur la passe à un joueur vivant au hasard", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  p.passerLaBraise("meneur", 10);
+  donnerTag(p, p.joueur("j1"), "mort", { cause: "poison" }); // le maire meurt
+  p.passerLaBraise(undefined, 20);
+  assert.equal(p.braise()!.detenteur!.id, "j0", "hasard figé à 0 : le premier vivant");
+});
+
+test("Braise sacrée : si elle explose chez le meneur, il « meurt » : personne n'est éliminé, mais c'est l'apocalypse", () => {
+  const p = debatAvecEvenement("patate-chaude", ["loup", "voyante", "villageois", "villageois", "villageois"]);
+  p.passerLaBraise("meneur", 10);
+  p.exploserLaBraise(180);
+  assert.equal(p.phase, "resultat_vote");
+  assert.equal(p.vivants().length, 5);
+  assert.ok(infosDe(p).some(t => t.includes("entre les mains du meneur")));
+  p.nuitSuivante();
+  assert.equal(p.joueur("j1").role, "villageois");
+  assert.deepEqual(p.file, ["loup"]);
+});
+
+test("Braise sacrée : un joueur qui meurt de la braise ne déclenche pas l'apocalypse", () => {
+  const p = debatAvecEvenement("patate-chaude", ["loup", "voyante", "villageois", "villageois", "villageois"]);
+  p.exploserLaBraise(180);
+  assert.equal(p.joueur("j0").vivant, false);
+  p.nuitSuivante();
+  assert.equal(p.joueur("j1").role, "voyante");
+  assert.equal(p.etatEvenements.apocalypse, undefined);
 });

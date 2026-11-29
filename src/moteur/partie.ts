@@ -3,7 +3,7 @@ import { melanger, type Aleatoire } from "./distribution";
 import { appliquerResultat, tourDeCarte } from "./donner";
 import { EVENEMENTS, LISTE_EVENEMENTS } from "./evenements";
 import { ALIAS_JEUX, decisionDesJeux, jouerLesJeux, lancerLesJeux } from "./jeux-de-la-mort";
-import { braiseExplosee, exploserLaBraise, passerLaBraise, porteurDeLaBraise } from "./patate";
+import { braiseExplosee, exploserLaBraise, MENEUR as MENEUR_BRAISE, passerLaBraise, porteurDeLaBraise } from "./patate";
 import { donnerTag } from "./recevoir";
 import { RELIQUE_PAR_DEFAUT, RELIQUES } from "./reliques";
 import { ROLES } from "./roles";
@@ -560,8 +560,8 @@ export class Partie {
       // Sans priorité : en fin de nuit, après toutes les cartes numérotées.
       .sort((a, b) => (a.priorite ?? 999) - (b.priorite ?? 999))
       .map(r => r.alias);
-    // Après les jeux de la mort : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
-    if (this.etatEvenements.jeuxDeLaMort) this.file = ["loup"];
+    // Après la mort du meneur (apocalypse) : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
+    if (this.etatEvenements.apocalypse) this.file = ["loup"];
 
     // Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un, avant toutes les cartes.
     if (this.totemActif && this.tour === 1) {
@@ -727,7 +727,10 @@ export class Partie {
   }
 
   /**
-   * Conséquence des jeux de la mort, jusqu'à la fin de la partie : tous les pouvoirs sont perdus. Les loups
+   * L'APOCALYPSE : le MENEUR « meurt » (il a retiré le dernier nombre des jeux de la mort, ou la braise lui a
+   * explosé entre les mains). Jusqu'à la fin de la partie, tous les pouvoirs sont perdus.
+   * ATTENTION : seule la mort du meneur la déclenche. Un joueur qui perd les jeux ou qui tient la braise meurt
+   * simplement, comme par un vote. Les loups
    * deviennent de simples Loups-Garous ; tous les autres vivants (Fou, Skinwalker, Aberration compris) de simples
    * villageois. Plus d'événement que le Soleil (tirerEvenement) et nuits réduites à la morsure (commencerNuit).
    * ATTENTION : les morts gardent leur carte, déjà révélée. Les tags restent (amoureux, maire, peste…) : seuls
@@ -735,11 +738,11 @@ export class Partie {
    * qu'avec une carte disparue (« imite », « horrifie ») sont retirées.
    */
   perdreLesPouvoirs(): void {
-    this.etatEvenements.jeuxDeLaMort = true;
+    this.etatEvenements.apocalypse = true;
     this.etatEvenements.pouvoirsEnAttente = true;
     this.ajouterInfo({
       pour: "tous",
-      texte: "Les jeux de la mort ont tout changé : plus aucun pouvoir. Il ne reste que des Loups-Garous et des villageois, et plus d'événement que le Soleil."
+      texte: "Le meneur est mort : c'est l'apocalypse. Plus aucun pouvoir, il ne reste que des Loups-Garous et des villageois, et plus d'événement que le Soleil."
     });
   }
 
@@ -760,17 +763,23 @@ export class Partie {
     }
   }
 
-  /** Le porteur de la braise sacrée et le moment où il l'a reçue, ou undefined s'il n'y en a pas. Jamais les seuils d'explosion. */
-  braise(): { detenteur: Joueur; depuis: number } | undefined {
+  /**
+   * Le porteur de la braise sacrée (un joueur, ou le meneur : `chezLeMeneur`) et le moment où il l'a reçue, ou
+   * undefined s'il n'y a pas de braise. Jamais les seuils d'explosion.
+   */
+  braise(): { detenteur?: Joueur; chezLeMeneur: boolean; depuis: number } | undefined {
     const porteur = porteurDeLaBraise(this);
-    return porteur ? { detenteur: this.joueur(porteur.detenteur), depuis: porteur.depuis } : undefined;
+    if (!porteur) return undefined;
+    const chezLeMeneur = porteur.detenteur === MENEUR_BRAISE;
+    return { detenteur: chezLeMeneur ? undefined : this.joueur(porteur.detenteur), chezLeMeneur, depuis: porteur.depuis };
   }
   /** Le temps d'explosion de la braise est-il atteint après `ecoule` secondes de débat ? */
   braiseDoitExploser(ecoule: number): boolean {
     return this.phase === "debat" && !this.plaidoirie && braiseExplosee(this, ecoule);
   }
   exploserLaBraise(ecoule: number): void { exploserLaBraise(this, ecoule); }
-  passerLaBraise(versId: string, ecoule: number): void { passerLaBraise(this, versId, ecoule); }
+  /** @param versId un joueur, ou "meneur" ; ignoré quand la braise est chez le meneur (maire, sinon joueur au hasard) */
+  passerLaBraise(versId: string | undefined, ecoule: number): void { passerLaBraise(this, versId, ecoule); }
 
   /**
    * Ouvre la phase de vote. Avec le totem d'immunité, le détenteur est consulté AVANT chaque vote (le
@@ -840,8 +849,8 @@ export class Partie {
   }
 
   private tirerEvenement(exclure?: string): Evenement | undefined {
-    // Après les jeux de la mort, plus aucun événement que le Soleil.
-    if (this.etatEvenements.jeuxDeLaMort) return EVENEMENTS.soleil;
+    // Après la mort du meneur (apocalypse), plus aucun événement que le Soleil.
+    if (this.etatEvenements.apocalypse) return EVENEMENTS.soleil;
     return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure && e.possible?.(this) !== false));
   }
 

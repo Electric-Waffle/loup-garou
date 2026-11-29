@@ -382,7 +382,7 @@ export function PartieVue({
     const voteInterdit = enVote && partie.voteImpossible() !== undefined;
     // Jeux de la mort : le vote est remplacé par une décision urgente, les sièges ne se touchent pas.
     const jeuEnCours = enVote && courante !== undefined;
-    const porteurDeLaBraise = partie.braise()?.detenteur.id === joueur.id;
+    const porteurDeLaBraise = partie.braise()?.detenteur?.id === joueur.id;
     const cliquablePourLeVote = (enVote || enElection) && joueur.vivant && !protegeParSaufConduit && !voteInterdit && !jeuEnCours;
     const cliquablePourLaBraise = enPassage && joueur.vivant && !porteurDeLaBraise;
     const cliquableCommeCible = possibles.includes(joueur.id);
@@ -826,9 +826,12 @@ function EtapeDeJour({
               <button
                 className="bouton bouton-large"
                 disabled={attenteRestante > 0}
-                onClick={() => setPassage(ecouleRef.current)}
+                // Chez le meneur : pas de choix à faire (le maire, sinon un joueur au hasard), donc ni pause ni receveur à toucher.
+                onClick={() => braise.chezLeMeneur
+                  ? agir(() => partie.passerLaBraise(undefined, ecouleRef.current))
+                  : setPassage(ecouleRef.current)}
               >
-                🔥 Passer la braise ({braise.detenteur.nom}){attenteRestante > 0 ? ` · dans ${attenteRestante} s` : ""}
+                🔥 Passer la braise ({braise.chezLeMeneur ? "meneur" : braise.detenteur!.nom}){attenteRestante > 0 ? ` · dans ${attenteRestante} s` : ""}
               </button>
             )}
             {braise && passage !== null && (
@@ -842,6 +845,9 @@ function EtapeDeJour({
                     Donner la braise à {nomDuDesigne}
                   </button>
                 )}
+                <button className="bouton bouton-large" onClick={() => agir(() => partie.passerLaBraise("meneur", passage))}>
+                  La donner au meneur
+                </button>
                 <button className="bouton bouton-discret bouton-large" onClick={() => setPassage(null)}>Annuler</button>
               </>
             )}
