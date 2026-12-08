@@ -292,7 +292,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
     ],
     etapes: [
       { quoi: "Il ne meurt pas : il s'enferme seul dans son palais, et le vote s'arrête là. Tout le monde comprend que c'est le Conquistador, sans que sa carte soit retournée.", pourquoi: "Voté avec sa balle, il prend le maire en otage ; maire lui-même, il ne peut pas se prendre en otage, il est donc seul sous sa garde." },
-      { quoi: "Personne ne peut plus voter contre lui, et rien ne l'atteint.", pourquoi: "La garde vaut pour lui comme pour un otage : même protection, à un seul joueur." },
+      { quoi: "Il ne vote plus, personne ne peut voter contre lui, et rien ne l'atteint.", pourquoi: "La garde vaut pour lui comme pour un otage : même protection, à un seul joueur." },
       { quoi: "Les loups le mordent : il tire, la morsure échoue, et l'oracle annonce le tonnerre. Plus aucune carte ne peut le choisir jusqu'à l'aube.", pourquoi: "La première carte qui tente quelque chose contre un protégé déclenche le bâton de foudre." },
       { quoi: "À l'aube, il se rend : il est emprisonné et perd son écharpe. Le village élit un nouveau maire.", pourquoi: "Sa balle tirée, la garde prend fin à l'aube suivante. Un prisonnier ne parle plus et ne vote plus : il ne peut pas rester maire." }
     ]

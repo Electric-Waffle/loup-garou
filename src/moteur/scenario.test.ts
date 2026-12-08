@@ -1100,6 +1100,16 @@ test("Conquistador voté avec sa balle : il prend le maire en otage, et personne
   assert.equal(p.joueur("j1").memoire.balle, true, "ce n'est pas une carte : il ne tire pas");
 });
 
+test("Conquistador otage : le maire pris en otage ne fait pas son rôle", () => {
+  const p = voteDuPremierJour(["loup", "conquistador", "voyante", "villageois", "villageois", "villageois"], "j2");
+  p.voter("j1");
+  p.nuitSuivante();
+  jouerJusqua(p, "voyante");
+  const voyante = p.decisionCourante()!;
+  assert.deepEqual(voyante.decision.choix, [], "aucune option : il passe");
+  assert.match(voyante.decision.message ?? "", /pris en otage/);
+});
+
 test("Conquistador otage : la première carte qui attaque fait tonner le bâton de foudre, puis il est emprisonné", () => {
   const p = voteDuPremierJour(TABLE_CONQUISTADOR, "j2");
   p.voter("j1");

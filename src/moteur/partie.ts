@@ -72,7 +72,8 @@ const TAGS_BLOQUANTS: Record<string, string> = {
   enchante: "enchanté, il garde les yeux fermés",
   maudit: "maudit par la pleureuse, il ne fait pas son rôle",
   impuissant: "privé de pouvoir depuis que le village a éliminé l'Ancien",
-  catatonique: "catatonique depuis qu'il a vu l'aberration"
+  catatonique: "catatonique depuis qu'il a vu l'aberration",
+  otage: "pris en otage par le conquistador"
 };
 
 export function nbCibles(type: TypeCible = "aucune"): number {
@@ -1278,7 +1279,7 @@ export class Partie {
     }
     const gardes = this.joueursAvecTag("garde");
     if (gardes.length) {
-      rappels.push(`${gardes.map(j => j.nom).join(" et ")} : sous la garde du conquistador, personne ne peut voter contre eux.`);
+      rappels.push(`${gardes.map(j => j.nom).join(" et ")} : sous la garde du conquistador, ils ne votent pas, et personne ne peut voter contre eux.`);
     }
     for (const joueur of this.joueursAvecTag("prisonnier")) {
       rappels.push(`${joueur.nom} est en prison : il ne vote pas, et personne ne peut voter contre lui.`);

@@ -13,7 +13,8 @@ import type { Issue, Joueur, Meta, Reponses, Role } from "../types";
  *      Les deux reçoivent "garde" ; le maire reçoit aussi "otage". Maire lui-même (ou sans maire), il se
  *      retranche seul dans son palais : "garde" pour lui seul.
  *   2. Sous la garde : RIEN ne les atteint (gardeDuConquistador, appelée par recevoir.ts avant tout le reste),
- *      et personne ne peut voter contre eux (Partie.voter).
+ *      personne ne peut voter contre eux (Partie.voter), et ils ne votent pas (rappel du vote : l'oracle ne compte pas leur voix).
+ *      L'otage ne fait plus son rôle : "otage" est dans TAGS_BLOQUANTS (partie.ts), comme l'enchantement.
  *   3. La première CARTE qui tente quelque chose contre l'un d'eux (morsure, poison, enchantement…) déclenche
  *      le bâton de foudre : son action échoue, la balle part, et les protégés reçoivent "tonnerre" jusqu'à
  *      l'aube : ils ne peuvent plus être choisis comme cible (Partie.ciblesDuType). Loups comme villageois
@@ -32,15 +33,16 @@ const conquistador: Role = {
   titre: "Conquistador",
   image: "🔫",
   camp: "village",
-  description: "Un étranger venu de l'autre côté de l'océan, une seule balle dans son bâton de foudre. Il peut tuer un joueur pendant la nuit. Ou, voté sans avoir tiré, prendre le maire en otage : personne ne peut plus les toucher, jusqu'au premier qui essaie.",
+  description: "Une seule balle dans son bâton de foudre, deux façons de la dépenser : tuer un joueur la nuit, ou, voté par le village, prendre le maire en otage.",
+  // POURQUOI une ligne par effet : le rôle est complexe ; chaque ligne dit QUAND et CE QUI change, sans récit.
   explication: [
-    "Il a une seule balle pour toute la partie, et deux façons de s'en servir.",
-    "La nuit (rang 122, après les loups), il peut tirer sur un joueur. Ce n'est pas une morsure : ni le Salvateur, ni la Sorcière, ni la seconde vie de l'Ancien ne le sauvent. Seul le Loup vampire, invulnérable, y survit. Si sa victime avait des fèves de cacao, elles lui reviennent, comme à n'importe quel tueur.",
-    "Ou bien, voté par le village alors qu'il n'a pas encore tiré, il ne meurt pas : il brandit son bâton de foudre et prend le maire en otage, comme Pizarro avec l'empereur Atahualpa. Le vote s'arrête là. Tout le monde comprend alors qu'il est le Conquistador, mais sa carte n'est pas retournée.",
-    "Tant que dure la prise d'otage, personne ne peut voter contre lui ni contre le maire, et rien ne les atteint : ni morsure, ni poison, ni chagrin, ni enchantement.",
-    "La première carte qui tente quelque chose contre l'un des deux le fait tirer. Son action échoue, et l'oracle annonce le tonnerre : loups comme villageois n'ont jamais vu d'arme à feu, et plus personne n'ose les approcher jusqu'à l'aube. Aucune carte ne peut plus les choisir cette nuit-là.",
-    "À l'aube qui suit le tir, il relâche le maire et se rend : il est emprisonné. Il ne parle plus, ne vote plus et ne peut plus être voté. Il attend la victoire d'un camp, à moins qu'on ne vienne le tuer dans sa cellule.",
-    "S'il est lui-même le maire, il ne se prend pas en otage : il s'enferme seul dans son palais, avec la même protection. Emprisonné, il perd son écharpe, et le village élit un nouveau maire."
+    "Une seule balle pour toute la partie, à dépenser d'une de ces deux manières.",
+    "Tirer (la nuit, rang 122) : il tue un joueur. Ni le Salvateur, ni la Sorcière, ni l'Ancien ne le sauvent. Seul le Loup vampire y survit.",
+    "Prendre en otage (voté sans avoir tiré) : il ne meurt pas, il prend le maire en otage et le vote s'arrête. Tout le monde sait que c'est le Conquistador, mais sa carte n'est pas retournée.",
+    "Pendant la prise d'otage, les deux joueurs ne votent pas, ne peuvent pas être votés et ne peuvent pas mourir. Le maire ne fait plus son rôle.",
+    "La première carte qui touche l'un des deux échoue : la balle part, et plus personne ne peut les viser jusqu'à l'aube. À l'aube, le maire est libéré et le Conquistador est emprisonné.",
+    "En prison, il ne parle plus, ne vote plus et ne peut plus être voté. Il peut encore être tué la nuit.",
+    "S'il est lui-même le maire, il se retranche seul, avec les mêmes effets. En prison, il perd l'écharpe."
   ],
   conseil: [
     "Une balle, deux usages : l'arme du chasseur ou la carte de sortie. Tirez la nuit si vous êtes sûr de votre cible. Sinon, gardez-la : voté par erreur, vous survivez, et le maire avec vous.",
@@ -114,8 +116,8 @@ function prendreEnOtage(partie: Partie, moi: Joueur): void {
   moi.memoire.otage = otage?.id;
   const proteges = otage ? [moi, otage] : [moi];
   const texte = otage
-    ? `${moi.nom} brandit un bâton de foudre et prend ${otage.nom}, le maire, en otage : le vote s'arrête là. C'est le conquistador ! Personne ne peut plus voter contre eux, et rien ne les atteint.`
-    : `${moi.nom} brandit un bâton de foudre et s'enferme dans son palais : le vote s'arrête là. C'est le conquistador ! Personne ne peut plus voter contre lui, et rien ne l'atteint.`;
+    ? `${moi.nom} brandit un bâton de foudre et prend ${otage.nom}, le maire, en otage : le vote s'arrête là. C'est le conquistador ! Jusqu'à la fin de la prise d'otage, ils ne votent pas, personne ne peut voter contre eux, et rien ne les atteint.`
+    : `${moi.nom} brandit un bâton de foudre et s'enferme dans son palais : le vote s'arrête là. C'est le conquistador ! Jusqu'à la fin de la prise d'otage, il ne vote pas, personne ne peut voter contre lui, et rien ne l'atteint.`;
   appliquerResultat(partie, {
     donner: [
       ...proteges.map(j => ({ tag: "garde", a: j.id, meta: { conquistador: moi.id } })),
