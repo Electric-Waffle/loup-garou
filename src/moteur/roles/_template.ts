@@ -483,6 +483,7 @@ export default template;
  *    benediction   événement ; retire "protege_hier" et donne "protege" au nom du Salvateur
  *    recharge      événement Marché noir ; un rôle à charges le reçoit dans son recevoir()
  *    sauf_conduit  événement ; ne peut pas être éliminé au vote du jour (voter() refuse)
+ *    vent          Quena de Wayra ; personne ne peut voter contre lui (voter() refuse) ; expire "aube_suivante"
  *    soupcon       événement ; rappel au vote : 2 voix contre lui, le maire ne vote pas
  *    eclaire       événement ; la Voyante et le Loup voyante ne voient que ce joueur cette nuit
  *    maudit        Pleureuse ; le porteur ne fait plus son rôle (TAGS_BLOQUANTS, partie.ts), sans expiration

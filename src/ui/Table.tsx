@@ -124,12 +124,23 @@ function placesSurLeCarre(nombre: number, proportions: number, decalage = 0): Po
   }
   const tourComplet = longueursCumulees[ECHANTILLONS];
 
-  // 3. Une place par siège : le premier point du tracé qui atteint la distance voulue.
+  // 3. Une place par siège : entre les deux points du tracé qui encadrent la distance voulue.
+  //    POURQUOI interpoler : près des côtés et du haut, la puissance 0,6 étire le tracé, et deux points
+  //    voisins y sont à ~6 % du rayon l'un de l'autre (8 px au téléphone). Prendre « le premier point qui
+  //    dépasse » décalait les sièges d'autant, et pas dans le même sens à gauche et à droite : la table
+  //    n'était plus symétrique (à 8 joueurs, le siège de gauche était 10 px plus haut que celui de droite).
+  //    CONCEPT : interpolation linéaire. t (entre 0 et 1) dit où l'on est entre les deux points :
+  //    position = avant + t × (après − avant), comme une règle de trois.
   return Array.from({ length: nombre }, (_, i) => {
     // Le décalage (0 ou 0,5 siège) fait glisser tous les sièges le long du tour.
     const distanceVoulue = ((i + decalage) / nombre) * tourComplet;
     const k = longueursCumulees.findIndex(longueur => longueur >= distanceVoulue);
-    return trace[k];
+    if (k <= 0) return trace[0];
+    const t = (distanceVoulue - longueursCumulees[k - 1]) / (longueursCumulees[k] - longueursCumulees[k - 1]);
+    return {
+      x: trace[k - 1].x + t * (trace[k].x - trace[k - 1].x),
+      y: trace[k - 1].y + t * (trace[k].y - trace[k - 1].y)
+    };
   });
 }
 

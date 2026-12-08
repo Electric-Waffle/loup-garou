@@ -1,5 +1,7 @@
 import type { Relique } from "../types";
+import batonDeMancoCapac from "./baton-de-manco-capac";
 import boussoleDesMorts from "./boussole-des-morts";
+import codexDeMani from "./codex-de-mani";
 import domaineDesOmbres from "./domaine-des-ombres";
 import ecailleDeKukulkan from "./ecaille-de-quetzalcoatl";
 import encensDeVerite from "./encens-de-verite";
@@ -9,6 +11,7 @@ import hacheDeGuerre from "./hache-de-guerre";
 import larmeDeLune from "./larme-de-lune";
 import masqueDeRumeurs from "./masque-de-rumeurs";
 import oeilDeLOracle from "./oeil-de-l-oracle";
+import quenaDeWayra from "./quena-de-wayra";
 import siffletDeLaMort from "./sifflet-de-la-mort";
 import templeDivin from "./temple-divin";
 import toisonDOr from "./toison-d-or";
@@ -33,7 +36,10 @@ export const LISTE_RELIQUES: Relique[] = [
   graalDeSang,
   toisonDOr,
   larmeDeLune,
-  domaineDesOmbres
+  domaineDesOmbres,
+  batonDeMancoCapac,
+  codexDeMani,
+  quenaDeWayra
 ];
 
 export const RELIQUES: Record<string, Relique> = Object.fromEntries(LISTE_RELIQUES.map(r => [r.alias, r]));

@@ -4,7 +4,7 @@
  *
  *  Ce que App garde en mémoire (son état) :
  *    - donnees : les réglages (joueurs, cartes, table, distribution), lus et sauvés via stockage.ts ;
- *    - page    : l'onglet affiché ("options", "preparation", "partie" ou "explications") ;
+ *    - page    : l'onglet affiché ("options", "preparation", "partie", "oracle" ou "explications") ;
  *    - partie  : l'objet Partie du moteur pendant une partie, null sinon.
  *
  *  Déroulé :
@@ -28,6 +28,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Partie, type Apparence, type JoueurInitial } from "../moteur/partie";
 import { Explications } from "./Explications";
+import { Oracle } from "./Oracle";
 import { Intro } from "./Intro";
 import { FINS_CADRAN, type FinCadran } from "./Cadran";
 import { Options } from "./Options";
@@ -36,7 +37,7 @@ import { Preparation } from "./Preparation";
 import { cartesActives, charger, sauver, type CarteReglage, type Donnees } from "./stockage";
 
 /** Les onglets possibles. Une union de chaînes : TypeScript refuse toute autre valeur. */
-type Page = "options" | "preparation" | "partie" | "explications";
+type Page = "options" | "preparation" | "partie" | "oracle" | "explications";
 
 /* -------------------------------------------------------------------------------------
  *  Fonctions de préparation du lancement (en dehors du composant)
@@ -220,7 +221,10 @@ export function App() {
               Partie
             </button>
           )}
-          {/* En dernier : tout à droite de la barre. Consultable à tout moment, même en partie. */}
+          {/* Le mode d'emploi de l'oracle, puis les règles : consultables à tout moment, même en partie. */}
+          <button className={classeOnglet("oracle", page)} onClick={() => setPage("oracle")}>
+            Oracle
+          </button>
           <button className={classeOnglet("explications", page)} onClick={() => setPage("explications")}>
             Explications
           </button>
@@ -255,6 +259,8 @@ export function App() {
           <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest}
             historique={historique.current} remplacer={setPartie} />
         )}
+
+        {page === "oracle" && <Oracle />}
 
         {page === "explications" && <Explications donnees={donnees} />}
       </main>

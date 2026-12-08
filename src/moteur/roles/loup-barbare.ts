@@ -38,7 +38,8 @@ const loupBarbare: Role = {
 
   apresVote(partie, moi, elimine) {
     // Personne d'éliminé (ou vote bloqué) : le village ne s'est pas trompé.
-    if (!elimine || partie.roleDe(elimine).camp === "loups") return;
+    // Codex de Maní : la carte de l'éliminé n'est pas révélée, la meute ne sait pas qu'un innocent est tombé.
+    if (!elimine || partie.relique.cacheLesMorts || partie.roleDe(elimine).camp === "loups") return;
     moi.memoire.nuitDeMorsure = partie.tour + 1;
   },
 

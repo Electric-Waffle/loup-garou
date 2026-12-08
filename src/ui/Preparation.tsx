@@ -6,7 +6,7 @@
  *    1. cocher les joueurs présents (ils s'assoient à la table, ou la quittent) ;
  *    2. échanger deux joueurs de place, en cliquant sur leurs deux sièges ;
  *    3. distribuer les cartes au hasard (ou redistribuer) ;
- *    4. régler la durée du débat ;
+ *    4. régler la partie (débat, relique, hybrides, totem…) : chaque réglage passe par <Reglage> ;
  *    5. lancer la partie (fonction lancer() de App.tsx).
  *
  *  Les réglages viennent de App.tsx (`donnees`) et les changements lui sont demandés via
@@ -15,13 +15,13 @@
  *    - erreur    : le message affiché si la distribution est impossible.
  *
  *  PATTERN : état dérivé.
- *  POURQUOI : table, actifs, distributionValide, composition... sont RECALCULÉS à chaque
+ *  POURQUOI : table, actifs, distributionValide... sont RECALCULÉS à chaque
  *  rendu à partir de `donnees`, au lieu d'être rangés dans des useState. Ainsi, ils ne
  *  peuvent jamais être désynchronisés des réglages. Pour quelques dizaines d'éléments, le
  *  coût de ce recalcul est négligeable (sinon, on utiliserait useMemo).
  * ===================================================================================== */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { distribuer } from "../moteur/distribution";
 import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
 import { LISTE_RELIQUES, RELIQUES } from "../moteur/reliques";
@@ -75,8 +75,11 @@ export function Preparation({
   // (un joueur supprimé dans Options pendant qu'il était assis).
   const table = donnees.table.filter(idJoueur => joueursParId.has(idJoueur));
 
+  // Les loups que la relique impose (Bâton d'or : le Loup voyante), même si leur carte n'est pas activée.
+  const loupsImposes = RELIQUES[donnees.relique]?.loupsImposes ?? [];
   // Les alias des cartes activées, qui servent à la distribution (détail dans stockage.ts).
-  const actifs = cartesActives(donnees);
+  // CONCEPT : new Set(...) retire les doublons (une carte imposée ET activée), [...set] le refait en tableau.
+  const actifs = [...new Set([...cartesActives(donnees), ...loupsImposes])];
 
   // La distribution est utilisable si au moins un joueur est assis ET que chaque joueur
   // assis a reçu une carte.
@@ -86,10 +89,9 @@ export function Preparation({
   // conviennent", par convention). D'où le test table.length > 0 en plus.
   const auMoinsUnJoueur = table.length > 0;
   const chacunASaCarte = table.every(idJoueur => Boolean(donnees.distribution[idJoueur]));
-  const distributionValide = auMoinsUnJoueur && chacunASaCarte;
-
-  // Combien de cartes de chaque sorte ont été distribuées, pour la phrase "Composition : ...".
-  const composition = compterLesCartes(table, donnees.distribution);
+  // ATTENTION : une carte donnée à la main (appui long) peut retirer le loup imposé : on le revérifie ici.
+  const manquants = loupsManquants(donnees.relique);
+  const distributionValide = auMoinsUnJoueur && chacunASaCarte && manquants.length === 0;
 
   /* -----------------------------------------------------------------------------------
    *  Titre et image d'une carte, en tenant compte des réglages
@@ -195,6 +197,20 @@ export function Preparation({
     setIdDuMenu(null);
   }
 
+  /** Les loups imposés par cette relique que personne n'a reçus dans la distribution actuelle. */
+  function loupsManquants(aliasRelique: string): string[] {
+    const imposes = RELIQUES[aliasRelique]?.loupsImposes ?? [];
+    return imposes.filter(carte => !table.some(idJoueur => donnees.distribution[idJoueur] === carte));
+  }
+
+  /** Liste "Relique". */
+  function changerRelique(aliasRelique: string) {
+    // POURQUOI vider la distribution si un loup imposé y manque : comme pour le nombre de loups, elle ne
+    // respecte plus la règle. « Distribuer » le mettra d'office (voir loupsImposes dans distribution.ts).
+    const distribution = loupsManquants(aliasRelique).length ? {} : donnees.distribution;
+    modifier({ ...donnees, relique: aliasRelique, distribution });
+  }
+
   /** Bouton "Distribuer les cartes" / "Redistribuer". */
   function lancerDistribution() {
     // POURQUOI un try/catch : le moteur lève une Error si la distribution est impossible
@@ -202,7 +218,7 @@ export function Preparation({
     // cette erreur en message affiché, au lieu de laisser l'application planter.
     try {
       setErreur(null);
-      const nouvelleDistribution = distribuer(table, donnees.nbLoups, actifs);
+      const nouvelleDistribution = distribuer(table, donnees.nbLoups, actifs, Math.random, loupsImposes);
       modifier({ ...donnees, distribution: nouvelleDistribution });
     } catch (e) {
       // En TypeScript, ce qui est attrapé est de type "unknown" (on peut lancer n'importe quoi
@@ -235,11 +251,6 @@ export function Preparation({
   /* -----------------------------------------------------------------------------------
    *  Préparation de l'affichage
    * ----------------------------------------------------------------------------------- */
-
-  // La phrase "Composition : 2 × Loup-Garou, 1 × Voyante, ..."
-  // composition est un tableau de paires [alias, nombre] ; chaque paire devient un morceau de texte.
-  const morceauxComposition = composition.map(([alias, nombre]) => `${nombre} × ${titre(alias)}`);
-  const texteComposition = morceauxComposition.join(", ");
 
   // Un siège par joueur assis, dans l'ordre de la table.
   const sieges: Siege[] = table.map(idJoueur => {
@@ -280,6 +291,7 @@ export function Preparation({
 
   return (
     <div className="page preparation">
+      {/* Trois sections, dans l'ordre où l'oracle s'en sert : qui est là, les cartes, les réglages de la partie. */}
       <aside className="panneau">
         <h2>Qui joue ?</h2>
         <ul className="liste-cochable">
@@ -294,120 +306,104 @@ export function Preparation({
             </li>
           ))}
         </ul>
-        <p className="aide">
-          Touche deux sièges pour échanger leur place. Clic droit sur un joueur (ou appui de 2 secondes
-          au téléphone) : choisir sa carte parmi celles qui ne sont pas distribuées.
-        </p>
+        {/* Les gestes de la table (échanger deux places, choisir une carte à la main) sont expliqués dans la page Oracle. */}
 
-        <div className="actions-colonne">
-          {/* Le moteur exige au moins 3 joueurs : le bouton est désactivé en dessous. */}
-          <button className="bouton" onClick={lancerDistribution} disabled={table.length < 3}>
-            {libelleBoutonDistribution}
-          </button>
-
-          <label className="champ-ligne">
-            Débat (minutes)
-            <input
-              className="champ champ-court"
-              type="number"
-              min={1}
-              max={20}
-              value={donnees.dureeDebat}
-              onChange={evenement => changerDureeDebat(evenement.target.value)}
-            />
-          </label>
-
-          <label className="champ-ligne">
-            Loups
-            <input
-              className="champ champ-court"
-              type="number"
-              min={1}
-              max={Math.max(1, table.length - 1)}
-              value={donnees.nbLoups}
-              onChange={evenement => changerNbLoups(evenement.target.value)}
-            />
-          </label>
-
-          {/* La relique de la partie : un modificateur qui avantage un camp. Lore : le camp qui a PERDU
-              la partie précédente en reçoit une pour aider l'autre camp à la suivante. */}
-          <label className="champ-ligne champ-relique">
-            Relique
-            <select
-              className="champ"
-              value={donnees.relique}
-              onChange={evenement => modifier({ ...donnees, relique: evenement.target.value })}
-            >
-              {/* Un optgroup par camp avantagé. LISTE_RELIQUES est déjà rangée : village d'abord. */}
-              {(["village", "loups"] as const).map(camp => (
-                <optgroup key={camp} label={camp === "village" ? "Aide le village" : "Aide les loups"}>
-                  {LISTE_RELIQUES.filter(relique => relique.camp === camp).map(relique => (
-                    <option key={relique.alias} value={relique.alias}>{relique.image} {relique.titre}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <p className="aide">
-            {RELIQUES[donnees.relique]?.description}
-            {" "}Le camp qui a perdu la partie précédente offre une relique à l'autre camp.
-          </p>
-          {/* Les cartes activées mais non distribuées sont appelées la nuit, avec seulement « Passer »,
-              pour que personne ne sache quelles cartes sont réellement en jeu. */}
-          <label className="champ-ligne">
-            <input
-              type="checkbox"
-              checked={donnees.cartesFantomes}
-              onChange={evenement => modifier({ ...donnees, cartesFantomes: evenement.target.checked })}
-            />
-            Cartes fantômes
-          </label>
-
-          {/* Option « Hybrides » : comment les cartes hybrides passées chez les loups vivent avec la meute
-              (voir moteur/hybrides.ts). La description du mode choisi s'affiche dessous. */}
-          <label className="champ-ligne champ-relique">
-            Hybrides des loups
-            <select
-              className="champ"
-              value={donnees.hybrides}
-              onChange={evenement => modifier({ ...donnees, hybrides: evenement.target.value as ModeHybrides })}
-            >
-              {MODES_HYBRIDES.map(mode => <option key={mode.mode} value={mode.mode}>{mode.titre}</option>)}
-            </select>
-          </label>
-          <p className="aide">{MODES_HYBRIDES.find(mode => mode.mode === donnees.hybrides)?.description}</p>
-
-          {/* Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un ; avant chaque vote, il peut l'utiliser
-              (une seule fois) pour annuler toutes les voix contre lui. */}
-          <label className="champ-ligne">
-            <input
-              type="checkbox"
-              checked={donnees.totem}
-              onChange={evenement => modifier({ ...donnees, totem: evenement.target.checked })}
-            />
-            Totem d'immunité 🗿
-          </label>
-
-          {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
-          <label className="champ-ligne">
-            <input
-              type="checkbox"
-              checked={donnees.ficheAuClic}
-              onChange={evenement => modifier({ ...donnees, ficheAuClic: evenement.target.checked })}
-            />
-            Fiche de la carte au clic sur un joueur
-          </label>
-          <p className="aide">
-            Toujours possible en partie : appui long (2 s) ou clic droit sur un joueur. La fiche propose aussi
-            les corrections de l'oracle (retirer, ramener en jeu, nommer maire).
-          </p>
-        </div>
-
+        {/* Les cartes : le nombre de loups, puis la distribution, et juste dessous pourquoi elle a échoué.
+            POURQUOI ensemble : le nombre de loups vide la distribution (changerNbLoups) ; l'oracle voit la
+            cause et l'effet au même endroit. La table, au-dessus, montre déjà qui a quelle carte. */}
+        <h2>Les cartes</h2>
+        <Reglage titre="Loups">
+          <input
+            className="champ champ-court"
+            type="number"
+            min={1}
+            max={Math.max(1, table.length - 1)}
+            value={donnees.nbLoups}
+            onChange={evenement => changerNbLoups(evenement.target.value)}
+          />
+        </Reglage>
+        {/* Le moteur exige au moins 3 joueurs : le bouton est désactivé en dessous. */}
+        <button className="bouton bouton-large" onClick={lancerDistribution} disabled={table.length < 3}>
+          {libelleBoutonDistribution}
+        </button>
         {erreur && <p className="erreur">{erreur}</p>}
 
-        {composition.length > 0 && (
-          <p className="aide">Composition : {texteComposition}</p>
-        )}
+        <h2>Réglages</h2>
+        <Reglage titre="Débat (minutes)">
+          <input
+            className="champ champ-court"
+            type="number"
+            min={1}
+            max={20}
+            value={donnees.dureeDebat}
+            onChange={evenement => changerDureeDebat(evenement.target.value)}
+          />
+        </Reglage>
+
+        {/* La relique de la partie : un modificateur qui avantage un camp. Lore : le camp qui a PERDU
+            la partie précédente en reçoit une pour aider l'autre camp à la suivante. */}
+        <Reglage
+          titre="Relique"
+          aide={`${RELIQUES[donnees.relique]?.description ?? ""} Le camp qui a perdu la partie précédente offre une relique à l'autre camp.`}
+        >
+          <select
+            className="champ"
+            value={donnees.relique}
+            onChange={evenement => changerRelique(evenement.target.value)}
+          >
+            {/* Un optgroup par camp avantagé. LISTE_RELIQUES est déjà rangée : village d'abord. */}
+            {(["village", "loups"] as const).map(camp => (
+              <optgroup key={camp} label={camp === "village" ? "Aide le village" : "Aide les loups"}>
+                {LISTE_RELIQUES.filter(relique => relique.camp === camp).map(relique => (
+                  <option key={relique.alias} value={relique.alias}>{relique.image} {relique.titre}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Reglage>
+
+        {/* Option « Hybrides » : comment les cartes hybrides passées chez les loups vivent avec la meute
+            (voir moteur/hybrides.ts). La description du mode choisi s'affiche dessous. */}
+        <Reglage titre="Hybrides des loups" aide={MODES_HYBRIDES.find(mode => mode.mode === donnees.hybrides)?.description}>
+          <select
+            className="champ"
+            value={donnees.hybrides}
+            onChange={evenement => modifier({ ...donnees, hybrides: evenement.target.value as ModeHybrides })}
+          >
+            {MODES_HYBRIDES.map(mode => <option key={mode.mode} value={mode.mode}>{mode.titre}</option>)}
+          </select>
+        </Reglage>
+
+        <Reglage
+          titre="Cartes fantômes"
+          aide="Les cartes activées mais pas distribuées sont aussi appelées la nuit (seulement « Passer ») : personne ne sait lesquelles sont vraiment en jeu."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.cartesFantomes}
+            onChange={evenement => modifier({ ...donnees, cartesFantomes: evenement.target.checked })}
+          />
+        </Reglage>
+
+        <Reglage
+          titre="Totem d'immunité 🗿"
+          aide="La première nuit, l'oracle le donne à un joueur. Avant un vote, il peut s'en servir une fois pour annuler toutes les voix contre lui."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.totem}
+            onChange={evenement => modifier({ ...donnees, totem: evenement.target.checked })}
+          />
+        </Reglage>
+
+        {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
+        <Reglage titre="Fiche de la carte au clic sur un joueur">
+          <input
+            type="checkbox"
+            checked={donnees.ficheAuClic}
+            onChange={evenement => modifier({ ...donnees, ficheAuClic: evenement.target.checked })}
+          />
+        </Reglage>
 
         {/* POURQUOI désactiver tant que la distribution n'est pas valide : lancer() (App.tsx)
             suppose que chaque joueur assis existe et a une carte. Ce bouton est ce qui
@@ -416,7 +412,10 @@ export function Preparation({
             mais le bouton reste à portée de pouce pendant tout le défilement des réglages. */}
         <button className="bouton bouton-principal bouton-large bouton-lancer" onClick={lancer} disabled={!distributionValide}>
           {/* Désactivé, le bouton dit ce qui manque : un bouton gris sans raison laisse l'oracle chercher. */}
-          {distributionValide ? "Lancer la partie" : auMoinsUnJoueur ? "Distribuez les cartes pour lancer" : "Cochez au moins un joueur"}
+          {distributionValide ? "Lancer la partie"
+            : !auMoinsUnJoueur ? "Cochez au moins un joueur"
+              : !chacunASaCarte ? "Distribuez les cartes pour lancer"
+                : `La relique demande : ${manquants.map(titre).join(", ")}`}
         </button>
       </aside>
 
@@ -451,46 +450,26 @@ export function Preparation({
   );
 }
 
+
 /**
- * Compte les cartes distribuées, par alias.
+ * Un réglage : son titre à gauche, son contrôle à droite, son explication dessous.
  *
- * @param table        les ids des joueurs assis
- * @param distribution id du joueur → alias de sa carte
- * @returns une liste de paires [alias, nombre], ex. [["loup", 2], ["voyante", 1], ...]
- *
- * CONCEPT : reduce() parcourt un tableau en faisant "grossir" une valeur unique,
- * appelée l'accumulateur.
- *   - Le second argument ({}) est la valeur de départ de l'accumulateur.
- *   - Pour chaque élément, la fonction reçoit (accumulateur, élément) et RENVOIE le nouvel
- *     accumulateur, qui sera passé à l'élément suivant.
- *   - reduce() renvoie l'accumulateur final.
- * Déroulé avec 3 joueurs (loup, voyante, loup) :
- *   départ             {}
- *   après le joueur 1  { loup: 1 }
- *   après le joueur 2  { loup: 1, voyante: 1 }
- *   après le joueur 3  { loup: 2, voyante: 1 }
- *
- * ATTENTION : ici, l'accumulateur est MODIFIÉ (compteurs[alias] = ...). Ce n'est pas un
- * problème, car c'est un objet neuf créé pour ce reduce (le {} de départ) : aucune donnée
- * existante n'est touchée.
+ * PATTERN : composition par `children`. Le réglage ne sait pas quel contrôle il contient (une case, un
+ * nombre, une liste) : il impose seulement la MISE EN PAGE. Avant, chaque réglage avait la sienne (la case
+ * à gauche et le texte poussé à droite, la liste à droite, l'explication flottant entre deux) ; une seule
+ * forme, écrite une fois, ne peut plus dériver.
+ * POURQUOI un <label> autour du titre ET du contrôle : toucher le titre agit sur le contrôle (coche la
+ * case, place le curseur dans le champ). Au téléphone, toute la ligne devient une cible pour le doigt.
+ * RÉUTILISABLE : pour n'importe quelle page de réglages ; seul le CSS de .reglage est à reprendre.
  */
-function compterLesCartes(table: string[], distribution: Record<string, string>): [string, number][] {
-  // CONCEPT : reduce<Record<string, number>> précise à TypeScript le type de l'accumulateur.
-  // Sans cela, il déduirait le type de {} (un objet vide, sans propriétés).
-  const compteurs = table.reduce<Record<string, number>>((compteursEnCours, idJoueur) => {
-    const alias = distribution[idJoueur];
-
-    // Joueur sans carte (distribution pas encore faite) : on ne compte rien.
-    if (!alias) {
-      return compteursEnCours;
-    }
-
-    // Première carte de cette sorte : le compteur n'existe pas encore, "?? 0" part de zéro.
-    const nombreActuel = compteursEnCours[alias] ?? 0;
-    compteursEnCours[alias] = nombreActuel + 1;
-    return compteursEnCours;
-  }, {});
-
-  // { loup: 2, voyante: 1 } → [["loup", 2], ["voyante", 1]], plus facile à parcourir dans le JSX.
-  return Object.entries(compteurs);
+function Reglage({ titre, aide, children }: { titre: string; aide?: string; children: ReactNode }) {
+  return (
+    <div className="reglage">
+      <label className="reglage-ligne">
+        <span className="reglage-titre">{titre}</span>
+        {children}
+      </label>
+      {aide && <p className="aide">{aide}</p>}
+    </div>
+  );
 }

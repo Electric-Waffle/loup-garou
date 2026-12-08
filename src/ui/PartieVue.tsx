@@ -423,7 +423,7 @@ export function PartieVue({
     // L'élection du maire se joue comme le vote : un clic sur un joueur vivant.
     // Sauf-conduit (événement) : impossible à éliminer aujourd'hui, son siège n'est pas cliquable au vote.
     // Totem d'immunité utilisé : même effet, aucune voix ne compte contre lui.
-    const protegeParSaufConduit = enVote && ["sauf_conduit", "immunise", "garde", "prisonnier"].some(tag => partie.aTag(joueur, tag));
+    const protegeParSaufConduit = enVote && ["sauf_conduit", "immunise", "garde", "prisonnier", "vent"].some(tag => partie.aTag(joueur, tag));
     // Aberration : si tous les villageois sont horrifiés, aucun siège n'est cliquable au vote.
     const voteInterdit = enVote && partie.voteImpossible() !== undefined;
     // Jeux de la mort : le vote est remplacé par une décision urgente, les sièges ne se touchent pas.
@@ -1114,8 +1114,8 @@ function RapportDesMorts({ partie, agir }: { partie: Partie; agir: (action: () =
           {/* CONCEPT : ({ joueur, cause }) déstructure chaque objet { joueur, cause } renvoyé par morts(). */}
           {morts.map(({ joueur, cause }) => (
             <li key={joueur.id}>
-              {/* Victime du Skinwalker : sa carte n'est pas révélée. */}
-              <strong>{joueur.nom}</strong> {cause === "skinwalker" ? "(carte non révélée)" : `(${partie.titre(joueur.role)})`} — {expliquerCause(cause)}
+              {/* Victime du Skinwalker, ou Codex de Maní : sa carte n'est pas révélée. */}
+              <strong>{joueur.nom}</strong> {cause === "skinwalker" || partie.relique.cacheLesMorts ? "(carte non révélée)" : `(${partie.titre(joueur.role)})`} — {expliquerCause(cause)}
             </li>
           ))}
         </ul>

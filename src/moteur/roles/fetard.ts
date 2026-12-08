@@ -39,7 +39,8 @@ const fetard: Role = {
   ],
 
   apresVote(partie, moi, elimine) {
-    if (!elimine || partie.roleDe(elimine).camp !== "loups") return;
+    // Codex de Maní : la carte de l'éliminé n'est pas révélée, personne ne sait qu'un loup est tombé.
+    if (!elimine || partie.relique.cacheLesMorts || partie.roleDe(elimine).camp !== "loups") return;
     moi.memoire.loupElimine = elimine.id;
     partie.mettreEnAttente("fetard", moi);
   },

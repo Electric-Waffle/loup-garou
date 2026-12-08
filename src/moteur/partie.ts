@@ -442,7 +442,8 @@ export class Partie {
         ? this.decisionSansAction(alias, "la roulotte maléfique les a ratés : cette nuit, les loups ne peuvent que manger")
         : tousBloques
           ? this.decisionSansAction(alias, raisons[0]!)
-          : this.role(alias).decision!(this, moi);
+          // POURQUOI en dernier : une carte bloquée ne joue pas, relique ou non (un Loup voyante enchanté ne voit rien).
+          : this.relique.remplacerDecision?.(this, alias, moi) ?? this.role(alias).decision!(this, moi);
     return { ...this.carte(alias), moi, porteurs, decision: this.avecLesIntouchables(decision), urgente: false };
   }
 
@@ -991,7 +992,8 @@ export class Partie {
   private tirerEvenement(exclure?: string): Evenement | undefined {
     // Après la mort de l'oracle (apocalypse), plus aucun événement que le Soleil.
     if (this.etatEvenements.apocalypse) return EVENEMENTS.soleil;
-    return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure && e.possible?.(this) !== false));
+    const retires = [exclure, ...(this.relique.evenementsRetires ?? [])];
+    return this.auHasard(LISTE_EVENEMENTS.filter(e => !retires.includes(e.alias) && e.possible?.(this) !== false));
   }
 
   private choisirEvenement(evenement: Evenement | undefined): void {
@@ -1059,6 +1061,9 @@ export class Partie {
     }
     if (id && this.aTag(this.joueur(id), "prisonnier")) {
       throw new Error(`${this.joueur(id).nom} est en prison : personne ne peut voter contre lui.`);
+    }
+    if (id && this.aTag(this.joueur(id), "vent")) {
+      throw new Error(`${this.joueur(id).nom} est dans le vent de Wayra : personne ne peut voter contre lui aujourd'hui.`);
     }
     if (id && this.aTag(this.joueur(id), "immunise")) {
       throw new Error(`${this.joueur(id).nom} a utilisé son totem d'immunité : aucun vote ne compte contre lui.`);

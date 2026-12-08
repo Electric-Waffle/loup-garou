@@ -2204,11 +2204,108 @@ test("Boussole de Xibalba : un seul camp parmi les morts, ou un Fou mort, ne dé
   assert.notEqual(avecUnFou.decisionCourante()?.alias, "relique");
 });
 
+test("Bâton d'or : le Loup voyante voit l'écran de l'oracle au lieu de sonder ; il n'agit pas", () => {
+  const p = partieAvecRelique("baton-de-manco-capac", ["loup-voyante", "aberration", "villageois", "villageois"]);
+  jouerJusqua(p, "loup-voyante");
+  const courante = p.decisionCourante()!;
+  assert.deepEqual(courante.decision.choix, [], "aucune option : l'oracle tend l'écran puis passe");
+  assert.match(courante.decision.message ?? "", /Bâton d'or/);
+  p.passer();
+  assert.ok(!p.aTag(p.joueur("j0"), "catatonique"));
+  assert.equal(p.decisionCourante()?.alias, "loup", "puis la meute joue normalement");
+});
+
+test("Bâton d'or : un Loup voyante enchanté ne voit rien (le blocage passe avant la relique)", () => {
+  const p = partieAvecRelique("baton-de-manco-capac", ["loup-voyante", "villageois", "villageois", "villageois"]);
+  donnerTag(p, p.joueur("j0"), "enchante", { source: "fee" });
+  jouerJusqua(p, "loup-voyante");
+  assert.doesNotMatch(p.decisionCourante()!.decision.message ?? "", /Bâton d'or/);
+});
+
+test("Bâton d'or : la distribution met d'office le Loup voyante parmi les loups, même non activé", () => {
+  for (const hasard of [() => 0, () => 0.99]) {
+    const cartes = composer(8, 2, ["loup", "loup-barbare", "villageois"], hasard, ["loup-voyante"]);
+    assert.equal(cartes.filter(c => c === "loup-voyante").length, 1);
+    assert.equal(cartes.filter(c => ROLES[c].camp === "loups").length, 2, "il compte dans le nombre de loups");
+  }
+  assert.equal(RELIQUES["baton-de-manco-capac"].loupsImposes?.[0], "loup-voyante");
+});
+
+test("Codex de Maní : ni fête du Fêtard après un loup éliminé, ni morsure du Loup barbare après un innocent", () => {
+  const fete = partieAvecRelique("codex-de-mani", ["loup", "loup", "fetard", "villageois", "villageois"]);
+  fete.voter("j0");
+  assert.equal(fete.decisionCourante(), undefined, "le Fêtard n'est pas interrogé");
+
+  const barbare = partieAvecRelique("codex-de-mani", ["loup", "loup-barbare", "villageois", "villageois", "villageois", "villageois"]);
+  barbare.voter("j2");
+  barbare.nuitSuivante();
+  barbare.jouer({ id: "devorer", cibles: ["j3"] });
+  assert.deepEqual(barbare.decisionCourante()?.decision.choix, [], "le Loup barbare reste caché");
+});
+
+test("Codex de Maní : les trois événements qui dépendent du camp de l'éliminé ne sont plus tirés", () => {
+  const RETIRES = ["coup-double", "esprit-de-la-justice", "ultimatum"];
+  /** Tous les événements que le tirage peut donner, en balayant le hasard de 0 à 1. */
+  const tirables = (relique: string) => {
+    const p = partieAvecRelique(relique, ["loup", "villageois", "villageois", "villageois"]);
+    const tirer = () => (p as unknown as { tirerEvenement(): { alias: string } | undefined }).tirerEvenement()?.alias;
+    return new Set(Array.from({ length: 200 }, (_, k) => { p.aleatoire = () => k / 200; return tirer(); }));
+  };
+  assert.ok(RETIRES.every(alias => tirables("temple-divin").has(alias)), "sans le codex, ils sont tirables");
+  assert.ok(RETIRES.every(alias => !tirables("codex-de-mani").has(alias)));
+});
+
+/** 8 joueurs : j0 est un loup, les autres des villageois. */
+const HUIT = ["loup", "villageois", "villageois", "villageois", "villageois", "villageois", "villageois", "villageois"];
+
+test("Quena de Wayra : à 8 joueurs, deux par zone ; le vent choisi protège sa zone au vote du jour", () => {
+  const p = partieAvecRelique("quena-de-wayra", HUIT);
+  p.jouer({ id: "devorer", cibles: ["j3"] });
+  const flute = p.decisionCourante()!;
+  assert.equal(flute.alias, "relique");
+  assert.equal(flute.urgente, true);
+  assert.deepEqual(flute.decision.choix.map(c => c.label), [
+    "Le vent du nord : J0, J7", "Le vent d'est : J1, J2", "Le vent du sud : J3, J4", "Le vent d'ouest : J5, J6"
+  ], "les sièges pile sur un axe (j1, j3, j5, j7) comptent dans la zone suivante, sens horaire");
+
+  p.jouer({ id: "est", cibles: [] });
+  p.leverLeJour();
+  assert.ok(p.aTag(p.joueur("j1"), "vent"), "le tag tient après l'aube");
+  assert.throws(() => p.voter("j2"), /vent de Wayra/);
+  assert.ok(p.rappelsDuVote().some(r => r.includes("vent d'est souffle") && r.includes("J1, J2")));
+  p.voter("j5");
+
+  p.nuitSuivante();
+  p.jouer({ id: "devorer", cibles: ["j6"] });
+  assert.deepEqual(p.decisionCourante()!.decision.choix.map(c => c.id), ["nord", "sud", "ouest"], "chaque vent ne souffle qu'une fois");
+  p.jouer({ id: "sud", cibles: [] });
+  p.leverLeJour();
+  assert.ok(!p.aTag(p.joueur("j1"), "vent"), "le vent d'hier est retombé à l'aube");
+  assert.ok(p.aTag(p.joueur("j4"), "vent"));
+});
+
+test("Quena de Wayra : obligatoire chaque nuit, et brisée après le quatrième vent", () => {
+  const p = partieAvecRelique("quena-de-wayra", HUIT);
+  const unVillageois = () => p.vivants().find(j => j.role === "villageois")!.id;
+  for (const vent of ["nord", "est", "sud", "ouest"]) {
+    p.jouer({ id: "devorer", cibles: [unVillageois()] });
+    assert.ok(!p.decisionCourante()!.decision.choix.some(c => c.id === "non"), "pas de « non »");
+    p.jouer({ id: vent, cibles: [] });
+    p.leverLeJour();
+    if (vent === "ouest") assert.ok(p.rappelsDuVote().some(r => r.includes("se brise")));
+    p.voter(null);
+    p.nuitSuivante();
+  }
+  p.jouer({ id: "devorer", cibles: [unVillageois()] });
+  assert.equal(p.decisionCourante(), undefined, "plus de vent : la flûte est brisée");
+});
+
 test("Relique : les alias sont stables (les réglages enregistrés les citent) et tous ont un nom maya ou celui de la Fontaine", () => {
   assert.deepEqual(
     LISTE_RELIQUES.map(r => r.alias).sort(),
-    ["boussole-des-morts", "domaine-des-ombres", "ecaille-de-quetzalcoatl", "encens-de-verite", "fontaine-de-fee", "graal-de-sang", "hache-de-guerre",
-      "larme-de-lune", "masque-de-rumeurs", "oeil-de-l-oracle", "sifflet-de-la-mort", "temple-divin", "toison-d-or"]
+    ["baton-de-manco-capac", "boussole-des-morts", "codex-de-mani", "domaine-des-ombres", "ecaille-de-quetzalcoatl", "encens-de-verite", "fontaine-de-fee",
+      "graal-de-sang", "hache-de-guerre", "larme-de-lune", "masque-de-rumeurs", "oeil-de-l-oracle", "quena-de-wayra", "sifflet-de-la-mort", "temple-divin",
+      "toison-d-or"]
   );
   assert.equal(RELIQUES["fontaine-de-fee"].titre, "Fontaine de fée", "la Fontaine de fée garde son nom");
 });

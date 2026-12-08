@@ -131,7 +131,7 @@ function prendreEnOtage(partie: Partie, moi: Joueur): void {
  */
 const INOFFENSIFS = new Set([
   "protege", "protege_hier", "sauve", "benediction", "delivre", "recharge", "or", "maire", "renforce",
-  "totem", "immunise", "eclaire", "garde", "otage", "tonnerre", "prisonnier"
+  "totem", "immunise", "eclaire", "garde", "otage", "tonnerre", "prisonnier", "vent"
 ]);
 
 /**

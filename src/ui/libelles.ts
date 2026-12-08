@@ -119,6 +119,7 @@ export const TAGS: Record<string, string> = {
   catatonique: "🫥 catatonique",
   impuissant: "🚫 sans pouvoir",
   sauf_conduit: "🛕 asile",
+  vent: "🌬️ dans le vent (pas de vote contre lui)",
   soupcon: "🦅 soupçonné",
   eclaire: "🌕 éclairé",
   apaisee: "🕊️ démasquée",

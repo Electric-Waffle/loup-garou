@@ -147,7 +147,7 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
       <section>
         <h2>Cartes</h2>
         <p className="aide">
-          Les règles de chaque carte sont dans <code>src/moteur/roles/</code>. Ici, on ne change que le titre, l'image et l'activation.
+          Activez les cartes de la partie ; vous pouvez aussi changer leur titre et leur image. Leurs règles sont dans la page Explications.
         </p>
 
         {/* PATTERN : regroupement par deux map imbriqués. Le map extérieur parcourt les GROUPES

@@ -268,8 +268,30 @@ export interface Relique {
   /** Explication détaillée, une ligne par paragraphe : fiche de la page Explications. */
   explication?: string[];
 
+  /**
+   * Cartes du camp des loups que la relique fait entrer d'office dans la distribution (le Bâton d'or :
+   * le Loup voyante). Elles comptent dans le nombre de loups. Lu par Préparer, jamais par le moteur.
+   */
+  loupsImposes?: string[];
+
+  /**
+   * Les cartes des morts ne sont jamais révélées (le Codex de Maní). Le rapport de l'aube et le résultat
+   * du vote les cachent, et les rôles qui réagissent au CAMP d'un éliminé (Fêtard, Loup barbare) ne font rien.
+   */
+  cacheLesMorts?: boolean;
+
+  /** Alias des événements que la relique retire du tirage (ceux qui dépendent du camp d'un éliminé, pour le Codex). */
+  evenementsRetires?: string[];
+
   /** Au lancement, avant la nuit 1, après le crochet debut() des rôles. Même contrat que Role.debut. */
   debut?(partie: Partie): ResultatAction | void;
+
+  /**
+   * Une carte de la nuit est appelée (pas bloquée par la Fée, la Pleureuse, la Balance…). Renvoie une
+   * décision pour REMPLACER celle de son rôle, ou undefined pour la laisser jouer. Le Bâton d'or remplace
+   * le tour du Loup voyante. Le rôle n'agit pas : la décision n'a pas d'option, l'oracle touche « Passer ».
+   */
+  remplacerDecision?(partie: Partie, alias: string, moi: Joueur): Decision | undefined;
 
   /**
    * Un joueur QUELCONQUE reçoit un tag. Appelé APRÈS le recevoir() de son rôle et AVANT les règles

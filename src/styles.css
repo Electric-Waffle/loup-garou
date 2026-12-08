@@ -105,17 +105,13 @@ code { background: var(--surface-2); padding: .1rem .35rem; border-radius: 4px; 
 .bouton-petit { padding: .3rem .6rem; font-size: .85rem; }
 .bouton-large { width: 100%; margin-top: .75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
-.actions-colonne { display: flex; flex-direction: column; gap: .5rem; margin-top: 1rem; }
 .champ {
   font: inherit; background: #120c08; color: var(--texte); border: 1px solid var(--bord);
   border-radius: var(--rayon); padding: .45rem .6rem; width: 100%; min-width: 0;
 }
 .champ:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .champ-court { width: 4.5rem; }
-.champ-ligne { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--texte-doux); font-size: .9rem; }
 input[type="checkbox"] { accent-color: var(--accent); }
-/* Le choix de la relique : le libellé à gauche, la liste prend le reste de la ligne. */
-.champ-relique .champ { width: auto; flex: 1; max-width: 15rem; }
 
 /* ---------- Visuels ---------- */
 /* Un médaillon d'or autour de chaque image ronde. */
@@ -157,7 +153,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .preparation, .partie { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.5rem; align-items: start; }
 /* « Lancer la partie » : le dernier bouton des réglages, mais collé en bas de l'écran tant que les réglages défilent.
    ATTENTION : sticky ne sort jamais de son parent (ici l'aside des réglages) : c'est pour ça que le bouton en est
-   un enfant direct, et pas rangé dans .actions-colonne. */
+   un enfant direct, et pas rangé dans un bloc de réglages. */
 .bouton-lancer { position: sticky; bottom: .75rem; z-index: 2; width: 100%; margin-top: .8rem; box-shadow: 0 6px 18px #000c; }
 /* Désactivé, il reste OPAQUE : le texte qui défile dessous ne doit pas se lire à travers (opacity: .45 par défaut). */
 .bouton-lancer:disabled { opacity: 1; background: var(--surface-2); color: var(--texte-doux); border-color: var(--bord); }
@@ -168,8 +164,22 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .panneau { padding: 1.1rem 1rem 1rem; position: relative; overflow: hidden; }
 /* Une frise en haut du panneau de jeu. */
 .panneau::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--frise); }
-.liste-cochable { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .2rem; }
-.liste-cochable label { display: flex; align-items: center; gap: .5rem; padding: .3rem; border-radius: 4px; cursor: pointer; }
+/* Les joueurs sur deux colonnes dès qu'il y a la place (9 rem chacune) : la liste est deux fois moins longue
+   à faire défiler au téléphone. auto-fill : autant de colonnes que la largeur en permet. */
+.liste-cochable { list-style: none; padding: 0; margin: .5rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .2rem .5rem; }
+.liste-cochable label { display: flex; align-items: center; gap: .5rem; padding: .3rem; min-height: 40px; border-radius: 4px; cursor: pointer; }
+/* Les sections du panneau (Qui joue ?, Les cartes, Réglages) : de l'air au-dessus de chacune, sauf la première. */
+.preparation > .panneau h2 { margin: 1.6rem 0 .4rem; }
+.preparation > .panneau h2:first-child { margin-top: .3rem; }
+/* Un réglage (composant Reglage, Preparation.tsx) : « titre … contrôle » sur une ligne, l'explication dessous,
+   un filet entre deux réglages. La même forme pour une case, un nombre ou une liste. */
+.reglage { padding: .35rem 0; border-top: 1px solid #ffffff12; }
+.reglage-ligne { display: flex; align-items: center; gap: .75rem; min-height: 44px; cursor: pointer; }
+.reglage-titre { flex: 1; }
+.reglage-ligne .champ { width: auto; flex: 0 1 auto; max-width: 75%; } /* 75 % : « Pyramide de Chichén Itzá » tient en entier */
+.reglage-ligne .champ-court { width: 4.5rem; text-align: center; }
+.reglage-ligne input[type="checkbox"] { width: 1.35rem; height: 1.35rem; flex-shrink: 0; cursor: pointer; }
+.reglage .aide { margin: 0 0 .35rem; font-size: .85rem; }
 .liste-cochable label:hover { background: var(--surface-2); }
 /* Séparateur : une ligne d'or qui s'efface aux bords, avec un bloc de terre cuite au centre. */
 .divider {
@@ -736,7 +746,12 @@ button.siege:hover { border-color: var(--accent); }
   .preparation, .partie { grid-template-columns: 1fr; }
   /* Préparer au téléphone : la table d'abord. On voit tout de suite qui a quelle carte, et la consigne
      « touche deux sièges » (sous la liste des joueurs) parle de ce qui est juste au-dessus. */
-  .preparation > .table { order: -1; }
+  /* Grande tablée (13 joueurs et plus) : la table s'allonge, 1,5 fois plus haute que large. Mesuré sur un
+     écran de 393 px : en carré, les sièges qui encadrent un coin se chevauchaient dès 13 joueurs (jusqu'à
+     20 px à 17) ; à 1,5, plus rien jusqu'à 16, 3 px au plus à 17-18. Ici la page défile : la hauteur ne coûte rien.
+     CONCEPT : clamp() fait une « marche » : (n − 12) × 0,5 + 1 vaut 1 ou moins jusqu'à 12 joueurs (borné
+     à 1 : carré), puis 1,5 ou plus dès 13 (borné à 1,5). --nb-sieges est posé sur la table par Table.tsx. */
+  .preparation > .table { order: -1; aspect-ratio: 1 / clamp(1, calc((var(--nb-sieges) - 12) * .5 + 1), 1.5); }
   .page { padding: 1rem; }
 
   /* En-tête sur une seule ligne : les onglets défilent de côté s'ils ne tiennent pas. */
@@ -759,8 +774,10 @@ button.siege:hover { border-color: var(--accent); }
   .page.partie { display: flex; flex-direction: column; align-items: stretch; height: 100%; max-width: none; padding: .3rem .3rem 0; gap: 0; }
   .page.partie > .table { flex: 1; min-height: 0; max-width: none; aspect-ratio: auto; }
 
-  /* Le plateau reste un DISQUE au centre de l'ellipse, dans l'espace laissé par les sièges. */
-  .page.partie .table-plateau {
+  /* Le plateau reste un DISQUE au centre de l'ellipse, dans l'espace laissé par les sièges.
+     Préparer aussi : avec son « inset: 22% » d'ordinateur, le disque faisait 56 % de la table, alors que
+     les sièges du téléphone sont plus larges (jusqu'à 100 px) : ceux des côtés et du bas le chevauchaient. */
+  .page.partie .table-plateau, .preparation .table-plateau {
     inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); aspect-ratio: 1; border-width: 5px;
     /* Le plus grand disque qui tient entre les sièges des côtés, sans toucher ceux du haut et du
        bas, ni ceux des coins (52 % de la largeur au plus) ; jamais moins de 110 px. */
