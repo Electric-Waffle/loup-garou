@@ -34,12 +34,12 @@
  *  `partie` et APPELER ses méthodes. Toute la logique est dans src/moteur.
  * ===================================================================================== */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { nbCibles, type Partie } from "../moteur/partie";
 import { RELIQUE_PAR_DEFAUT } from "../moteur/reliques";
 import type { Entree, Joueur, OptionChoix } from "../moteur/types";
 import { Table, type Siege } from "./Table";
-import { Cadran, finDuCadran, TitreDeFin, type FinCadran } from "./Cadran";
+import { basculeDeFin, Cadran, finDuCadran, TitreDeFin, type FinCadran } from "./Cadran";
 import { FicheCarte } from "./FicheCarte";
 import { decouperTag } from "./libelles";
 import { Modale } from "./Modale";
@@ -309,6 +309,8 @@ export function PartieVue({
   const attendu = nbCibles(option?.cible);
   // Plus de 3 options : une liste déroulante au lieu d'une pile de boutons (voir le pied de la décision).
   const enListe = (courante?.decision.choix.length ?? 0) > 3;
+  // La roulotte vient d'être lancée (ou relancée) : ses options attendent que la roue s'arrête.
+  const roueQuiTourne = courante?.evenement && partie.etatDuJour.roulotte?.etape === "accepter" ? partie.etatDuJour.roulotte : undefined;
   // Le bouton Valider dit ce qu'il reste à faire, puis redit le choix (« Valider : Bob + Chloé »).
   // POURQUOI : au téléphone, c'est la seule consigne affichée (voir le pied de la décision).
   const ciblesManquantes = attendu - cibles.length;
@@ -631,7 +633,12 @@ export function PartieVue({
                   visible à sa place (pour le Conquistador, passer = attendre une autre nuit). */}
               <div className={option && attendu > 0 ? "panneau-pied pied-ciblage" : "panneau-pied"}>
                 {/* Les options proposées par role.decision(). */}
-                <div className={courante.decision.choix.length === 1 ? "actions option-unique" : "actions"}>
+                {/* Roulotte : « Accepter » et « Relancer » attendent l'arrêt de la roue (apres-la-roue, même délai
+                    que son verdict). key : chaque lancer remonte le bloc, donc l'attente rejoue à chaque relance. */}
+                <div
+                  key={roueQuiTourne ? `roue-${roueQuiTourne.lancers}` : "options"}
+                  className={`actions${courante.decision.choix.length === 1 ? " option-unique" : ""}${roueQuiTourne ? " apres-la-roue" : ""}`}
+                >
                   {/* Plus de 3 options (les vents de la Quena, les cartes du Loup savant) : une liste déroulante
                       tient sur une ligne, là où une pile de boutons cachait le message de la carte au téléphone.
                       POURQUOI choisir PUIS valider : une option sans cible se joue d'un toucher sur son bouton ;
@@ -671,7 +678,7 @@ export function PartieVue({
                   {/* Un événement entamé (la roue a tourné) ne se remplace plus : le moteur refuserait. */}
                   {!courante.urgente && !(courante.evenement && partie.evenementEntame) && (
                     <button className="bouton bouton-discret" onClick={() => agir(() => partie.passer())}>
-                      {courante.evenement ? "Passer (Inti rayonne)" : "Passer"}
+                      Passer
                     </button>
                   )}
                   {courante.evenement && !partie.evenementEntame && (
@@ -833,7 +840,7 @@ function EtapeDeJour({
                     onChange={changement => agir(() => partie.choisirLEvenement(changement.target.value))}
                   >
                     {partie.evenementsPossibles().map(possible => (
-                      <option key={possible.alias} value={possible.alias}>{possible.titre}</option>
+                      <option key={possible.alias} value={possible.alias}>{possible.image} {possible.titre}</option>
                     ))}
                   </select>
                 ) : (
@@ -857,7 +864,9 @@ function EtapeDeJour({
           {/* POURQUOI la description en dessous une fois l'événement appliqué : au téléphone, le panneau est
               petit, et le résultat (la liste, le verdict de la roue) compte plus qu'une règle déjà lue. */}
           {applique && evenement && <p className="aide">{evenement.description}</p>}
-          <div className="panneau-pied">
+          {/* pied-defilant : les boutons suivent le texte au lieu de rester collés en bas ; au téléphone, la
+              description de l'événement garde toute la hauteur du panneau (on défile pour choisir). */}
+          <div className="panneau-pied pied-defilant">
             {applique && partie.jourEstSaute() ? (
               // Un pouvoir a fait passer le vote (roulotte maléfique) : ni débat ni vote, on retourne à la nuit.
               <button className="bouton bouton-principal bouton-large" onClick={() => agir(() => partie.nuitSuivante())}>
@@ -877,7 +886,7 @@ function EtapeDeJour({
                   <>
                     <button className="bouton" onClick={() => agir(() => partie.autreEvenement())}>Un autre</button>
                     <button className="bouton bouton-discret" onClick={() => agir(() => partie.passerEvenement())}>
-                      Passer (Inti rayonne)
+                      Passer
                     </button>
                   </>
                 )}
@@ -934,8 +943,8 @@ function EtapeDeJour({
           {/* Le minuteur garde son propre état. Il est détruit (et son intervalle arrêté)
               dès qu'on quitte la phase de débat, puisque ce JSX n'est plus rendu.
               Durée : celle de l'événement du jour (Sablier, Urgence…) ou le réglage ; null = pas de minuteur. */}
-          {/* Le minuteur reste dans le pied : on doit le voir et le mettre en pause sans défiler. */}
-          <div className="panneau-pied">
+          {/* pied-defilant : le minuteur et les boutons suivent les rappels, qui restent lisibles au téléphone. */}
+          <div className="panneau-pied pied-defilant">
             {duree !== null && (
               <Minuteur
                 minutes={duree}
@@ -1014,11 +1023,21 @@ function EtapeDeJour({
         </section>
       );
 
-    case "fin":
+    case "fin": {
+      const basculeFin = basculeDeFin(finDuCadran(partie.vainqueur), partie.vivants().length);
       return (
         <section className="fin">
-          {/* Le vainqueur en titre : c'est ce que l'oracle annonce à la table (texte écrit par victoire.ts). */}
-          <h2>🏆 {partie.vainqueur ?? "Partie terminée"}</h2>
+          {/* Le vainqueur en titre : c'est ce que l'oracle annonce à la table (texte écrit par victoire.ts).
+              Fou, skinwalker : d'abord la fausse victoire, puis la vraie au même instant que la pancarte. */}
+          <h2 className={basculeFin ? "avec-bascule" : undefined}
+            style={basculeFin ? ({ "--revele": `${basculeFin.revele.toFixed(2)}s` } as CSSProperties) : undefined}>
+            🏆 {basculeFin ? (
+              <span className="vainqueur-bascule">
+                <span className="faux">{basculeFin.faux}</span>
+                <span className="vrai">{partie.vainqueur}</span>
+              </span>
+            ) : (partie.vainqueur ?? "Partie terminée")}
+          </h2>
           <p>Partie terminée après {partie.tour} tour(s).</p>
           {/* Lore des reliques : le camp qui perd offre une relique à l'autre à la partie suivante. */}
           {campDeLaRelique(partie.vainqueur) && (
@@ -1033,6 +1052,7 @@ function EtapeDeJour({
           </div>
         </section>
       );
+    }
   }
 }
 

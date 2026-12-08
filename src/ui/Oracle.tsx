@@ -62,7 +62,7 @@ export function Oracle() {
             <li><strong>Élection et vote</strong> se font en deux temps : touchez un siège pour le désigner, puis le bouton pour confirmer. Un doigt qui glisse n'élimine donc personne. « Personne n'est éliminé » existe aussi.</li>
             <li>Un siège qui ne se touche pas au vote est protégé (totem, asile du temple, garde…) : le panneau dit pourquoi.</li>
             <li><strong>Le minuteur du débat</strong> : pause, −1 min, +1 min.</li>
-            <li><strong>Les événements</strong> : le titre de l'événement tiré est une liste, pour en choisir un vous-même. « Un autre » en tire un autre, « Passer (Inti rayonne) » n'en joue aucun. Un événement où le maire désigne quelqu'un ne montre ses choix qu'après « Valider l'événement », et ne se change plus ensuite. Certains ont leur propre écran : à la roulotte, vous pouvez relancer la bille en secret avant d'accepter ; au khipu maudit, touchez chaque nombre que le village récite juste.</li>
+            <li><strong>Les événements</strong> : le titre de l'événement tiré est une liste, pour en choisir un vous-même. « Un autre » en tire un autre, « Passer » n'en joue aucun (Inti rayonne). Un événement où le maire désigne quelqu'un ne montre ses choix qu'après « Valider l'événement », et ne se change plus ensuite. Certains ont leur propre écran : à la roulotte, « Accepter » et « Relancer » apparaissent quand la roue s'arrête, et vous pouvez relancer en secret ; au khipu maudit, touchez chaque nombre que le village récite juste.</li>
           </ul>
         </div>
       </section>

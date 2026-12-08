@@ -241,6 +241,18 @@ export class Partie {
     if (this.modeHybrides !== "eveilles") return [];
     return this.porteursDe("loup").filter(j => this.estHybrideDesLoups(j));
   }
+  /**
+   * Ceux dont l'avis compte au vote des loups : la meute sans le Fou (son vote ne compte pas) ni les hybrides
+   * « éveillés ». La meute ne chasse pas si TOUS ceux-là sont empêchés (enchantés, blessés, horrifiés) : le Fou
+   * réveillé seul ne choisit pas de victime. S'il n'y a que des sans-voix, ils comptent tous (il faut bien manger).
+   */
+  votantsDeLaMeute(): Joueur[] {
+    const sansVoix = this.hybridesSansVoix();
+    const meute = this.porteursDe("loup");
+    const votants = meute.filter(j => this.roleDe(j).camp !== "fou" && !sansVoix.includes(j));
+    return votants.length ? votants : meute;
+  }
+
   /** Carte volée que ce joueur joue en plus de la sienne (tag "imite" du Skinwalker). */
   carteImitee(j: Joueur): string | undefined {
     const role = j.tags.find(t => t.type === "imite")?.role;
@@ -429,7 +441,9 @@ export class Partie {
     // pas ; sinon le Conciliabule, dont tous les porteurs sont maudits, ne se jouerait jamais.
     const estUneEtape = this.role(alias).porteurs !== undefined;
     const tags = estUneEtape ? { enchante: TAGS_BLOQUANTS.enchante } : TAGS_BLOQUANTS;
-    const raisons = porteurs.map(j => this.raisonDuBlocage(j, tags));
+    // ATTENTION : pour la meute, seuls comptent ceux qui votent (un Fou non enchanté ne la fait pas chasser).
+    const quiJoue = alias === "loup" ? this.votantsDeLaMeute() : porteurs;
+    const raisons = quiJoue.map(j => this.raisonDuBlocage(j, tags));
     const tousBloques = raisons.every(raison => raison !== undefined);
     // Roulotte maléfique ratée : cette nuit, les loups ne font que manger. Toute carte du camp des loups
     // autre que la meute elle-même (barbare, hypnotiseur, voyante, amoureux, salamandre…) n'agit pas.

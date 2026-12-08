@@ -834,6 +834,8 @@ button.siege:hover { border-color: var(--accent); }
     /* Le fond du bas du panneau, et un fondu au-dessus : le texte qui défile s'efface sous les boutons. */
     background: #22170f; box-shadow: 0 -14px 12px -6px #22170f;
   }
+  /* Événement et débat : les boutons suivent le texte (on défile pour les atteindre) ; le texte garde la place. */
+  .pied-defilant { position: static; box-shadow: none; }
   /* Replié, le panneau redevient aussi bas que sa barre : là, c'est voulu, la table s'agrandit. */
   .partie .panneau-replie { height: auto; }
   .panneau-replie .panneau-corps { display: none; }
@@ -988,11 +990,18 @@ button.siege:hover { border-color: var(--accent); }
 /* Roue déjà jouée (l'écran a changé de panneau) : à l'arrêt, verdict visible tout de suite. */
 .roulotte-arretee .roulotte-roue { animation: none; transform: rotate(var(--arret)); }
 .roulotte-arretee .roulotte-verdict { animation: none; }
+/* Les options de la roue (« Accepter », « Relancer ») attendent son arrêt, comme le verdict.
+   ATTENTION : visibility et pas seulement opacity, sinon un bouton invisible serait déjà cliquable. */
+.apres-la-roue { animation: apres-la-roue .5s 3.7s both; }
+@keyframes apres-la-roue { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+/* Le vainqueur du panneau (fin de partie) : la fausse et la vraie victoire superposées (voir .avec-bascule). */
+.vainqueur-bascule { display: inline-grid; }
+.vainqueur-bascule > * { grid-area: 1 / 1; }
 @keyframes roulotte-tour { from { transform: rotate(0deg); } to { transform: rotate(var(--arret)); } }
 @keyframes roulotte-apparait { from { opacity: 0; transform: translateY(.4rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .roulotte-roue { animation: none; transform: rotate(var(--arret)); }
-  .roulotte-verdict { animation: none; }
+  .roulotte-verdict, .apres-la-roue { animation: none; }
 }
 
 /* ---------- Khipu maudit : la liste de nombres, case par case (Khipu.tsx) ----------

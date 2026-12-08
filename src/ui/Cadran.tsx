@@ -175,6 +175,16 @@ const TITRES_FIN: Record<FinCadran, { titre: string; faux?: Bascule }> = {
 };
 
 /**
+ * La fausse victoire montrée d'abord (fou : les loups ; skinwalker : le village) et l'instant, en secondes,
+ * où l'animation révèle la vraie. undefined pour une fin sans bascule.
+ * RÉUTILISABLE : le panneau de l'oracle (PartieVue) bascule son titre au même instant que la pancarte.
+ */
+export function basculeDeFin(fin: FinCadran | undefined, survivants: number): { faux: string; revele: number } | undefined {
+  const faux = fin ? TITRES_FIN[fin].faux : undefined;
+  return faux ? { faux: LIBELLES_FINS[faux.camp], revele: faux.revele(positionsFetards(survivants)) } : undefined;
+}
+
+/**
  * Sous l'horizon, en fin de partie : le titre de la fin, et le camp vainqueur sur une pancarte
  * qui déborde sur le bas de la table (son fond uni rend le texte lisible sur les rayons gravés).
  * Pour une fin sans animation (village désert), on écrit le texte du vainqueur tel quel.

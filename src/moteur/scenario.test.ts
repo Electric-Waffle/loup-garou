@@ -280,6 +280,20 @@ test("Fou : il vote avec les loups et leur vole la victoire s'il est vivant", ()
   assert.equal(verifierVictoire(p), "Le fou");
 });
 
+test("Fou : les deux loups enchantés (Fée, Paysan), le Fou réveillé seul ne fait pas chasser la meute", () => {
+  const p = partieAvec(["loup", "loup", "fou", "villageois", "villageois", "villageois"]);
+  donnerTag(p, p.joueur("j0"), "enchante", { source: "paysan" });
+  donnerTag(p, p.joueur("j1"), "enchante", { source: "fee" });
+  jouerJusqua(p, "loup");
+  assert.deepEqual(p.decisionCourante()!.decision.choix, [], "pas de victime");
+
+  // Un seul loup enchanté : l'autre chasse, comme avant.
+  const q = partieAvec(["loup", "loup", "fou", "villageois", "villageois", "villageois"]);
+  donnerTag(q, q.joueur("j0"), "enchante", { source: "fee" });
+  jouerJusqua(q, "loup");
+  assert.deepEqual(q.decisionCourante()!.decision.choix.map(c => c.id), ["devorer"]);
+});
+
 test("Rat-garou : un Fou vivant ne l'empêche pas d'être le dernier loup", () => {
   const p = partieAvec(["rat-garou", "fou", "villageois", "villageois"]);
   aube(p);
