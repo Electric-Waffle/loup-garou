@@ -23,6 +23,7 @@
 
 import { useState } from "react";
 import { distribuer } from "../moteur/distribution";
+import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
 import { LISTE_RELIQUES, RELIQUES } from "../moteur/reliques";
 import { ROLES } from "../moteur/roles";
 import { LIBELLES_CAMPS } from "./libelles";
@@ -368,6 +369,20 @@ export function Preparation({
             />
             Cartes fantômes
           </label>
+
+          {/* Option « Hybrides » : comment les cartes hybrides passées chez les loups vivent avec la meute
+              (voir moteur/hybrides.ts). La description du mode choisi s'affiche dessous. */}
+          <label className="champ-ligne champ-relique">
+            Hybrides des loups
+            <select
+              className="champ"
+              value={donnees.hybrides}
+              onChange={evenement => modifier({ ...donnees, hybrides: evenement.target.value as ModeHybrides })}
+            >
+              {MODES_HYBRIDES.map(mode => <option key={mode.mode} value={mode.mode}>{mode.titre}</option>)}
+            </select>
+          </label>
+          <p className="aide">{MODES_HYBRIDES.find(mode => mode.mode === donnees.hybrides)?.description}</p>
 
           {/* Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un ; avant chaque vote, il peut l'utiliser
               (une seule fois) pour annuler toutes les voix contre lui. */}

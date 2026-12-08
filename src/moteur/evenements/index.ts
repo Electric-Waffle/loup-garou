@@ -6,6 +6,9 @@ import boucheCousue from "./bouche-cousue";
 import carnaval from "./carnaval";
 import clairDeLune from "./clair-de-lune";
 import contagion from "./contagion";
+import coupeDeChocolat from "./coupe-de-chocolat";
+import demonDesNombres from "./demon-des-nombres";
+import espritDeLaJustice from "./esprit-de-la-justice";
 import feteAutomne from "./fete-automne";
 import feteEte from "./fete-ete";
 import feteHiver from "./fete-hiver";
@@ -58,6 +61,7 @@ export const LISTE_EVENEMENTS: Evenement[] = [
   // Jeux : ils remplacent le vote, ou le font sauter
   jeuxDeLaMort,
   patateChaude,
+  demonDesNombres,
   // Minuteur du débat
   sablier,
   urgence,
@@ -69,11 +73,13 @@ export const LISTE_EVENEMENTS: Evenement[] = [
   passation,
   contagion,
   clairDeLune,
+  coupeDeChocolat,
   // Sans choix
   marcheNoir,
   // Selon le résultat du vote
   ultimatum,
-  coupDouble
+  coupDouble,
+  espritDeLaJustice
 ];
 
 /** Jamais tirés au hasard, seulement imposés par le moteur (la suite du Sablier). */

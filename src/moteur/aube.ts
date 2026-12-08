@@ -43,7 +43,8 @@ export function aube(partie: Partie): void {
       partie.retirerTag(j, c.tag);
       if (!j.vivant) continue;
       if (c.si && !c.si(tag)) continue;
-      donnerTag(partie, j, c.devient, { source: tag.source, ...c.meta });
+      // `consequence` : ce n'est pas une carte qui agit, c'est l'aube (la garde du Conquistador ne tire pas pour ça).
+      donnerTag(partie, j, c.devient, { source: tag.source, consequence: true, ...c.meta });
     }
   }
 
@@ -53,6 +54,14 @@ export function aube(partie: Partie): void {
     // ATTENTION : vivants() est la liste du début de la boucle ; un crochet précédent a pu tuer j.
     if (!j.vivant) continue;
     appliquerResultat(partie, partie.roleDe(j).aube?.(partie, j), j.role);
+  }
+
+  // 3 bis. Les hybrides passés chez les loups ne survivent pas sans vrai loup (sauf « frères de meute ») :
+  //    sans la meute, ils sont démasqués et chassés. Cause « isole », comme avant pour le seul Rat-garou.
+  if (partie.modeHybrides !== "freres" && partie.vraisLoupsVivants().length === 0) {
+    for (const j of partie.vivants().filter(j => partie.estHybrideDesLoups(j))) {
+      donnerTag(partie, j, "mort", { cause: "isole" });
+    }
   }
 
   // 4. Les tags restants qui expirent à l'aube disparaissent.

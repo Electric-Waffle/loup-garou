@@ -751,7 +751,7 @@ button.siege:hover { border-color: var(--accent); }
   .page.partie .titre-fin-nom { font-size: 1.15rem; }
   .page.partie .pancarte { font-size: .78rem; padding: .45rem 1rem .35rem; letter-spacing: .08em; }
 
-  /* Le panneau du meneur : une feuille collée en bas de l'écran, sous le pouce.
+  /* Le panneau de l'oracle : une feuille collée en bas de l'écran, sous le pouce.
      POURQUOI une hauteur FIXE (et pas « la hauteur de son contenu, au plus 50 % ») : la table prend
      tout ce que le panneau laisse. Si le panneau suit son contenu, chaque étape (un bouton Valider
      qui apparaît, une carte avec plus d'options…) change la hauteur de la table, et tous les
@@ -811,6 +811,9 @@ button.siege:hover { border-color: var(--accent); }
   .partie .bouton-large { min-height: 50px; font-size: 1.05rem; margin-top: .5rem; }
   .minuteur { margin: .2rem 0; }
   .minuteur-temps { font-size: 2.2rem; }
+  /* La roue rapetisse : dans le panneau, la consigne et les boutons passent avant elle. */
+  .partie .roulotte { margin: .2rem 0; gap: .6rem; }
+  .partie .roulotte-svg { width: 5rem; }
 
   .grand-ecran-seulement { display: none; }
 
@@ -926,3 +929,40 @@ button.siege:hover { border-color: var(--accent); }
   .roulotte-roue { animation: none; transform: rotate(var(--arret)); }
   .roulotte-verdict { animation: none; }
 }
+
+/* ---------- Khipu maudit : la liste de nombres, case par case (Khipu.tsx) ----------
+   CONCEPT : grid + auto-fill + minmax : autant de colonnes que la largeur en laisse, jamais plus étroites
+   que 3,2 rem. Au téléphone : 7 cases par ligne ; sur grand écran, plus. Aucune media query à écrire. */
+.khipu { margin: .4rem 0; }
+.khipu-entete { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
+.khipu-entete .bouton { flex: none; white-space: nowrap; }
+.khipu-progression { margin: 0; font-size: .95rem; }
+/* En grand (modale) : de grosses cases, lisibles à bout de bras. */
+.khipu-grand .khipu-grille { grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr)); gap: .4rem; }
+.khipu-grand .khipu-case { min-height: 56px; }
+.khipu-grand .khipu-nombre { font-size: 1.5rem; }
+.khipu-grand h2 { margin-top: 0; }
+.khipu-fini { color: var(--accent); font-weight: 700; }
+.khipu-grille {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); gap: .3rem;
+}
+/* La place d'un bouton : elle s'efface, le bouton devient lui-même la case de la grille. */
+.khipu-place { display: contents; }
+/* Une case : hauteur d'un doigt (44 px), le rang en petit en haut à gauche, le nombre au centre. */
+.khipu-case {
+  position: relative; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--bord); border-radius: 8px; background: #2a1d13; color: inherit; font: inherit; padding: 0;
+}
+.khipu-rang { position: absolute; top: 2px; left: 4px; font-size: .62rem; color: var(--texte-doux); }
+.khipu-nombre { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+button.khipu-case { cursor: pointer; }
+button.khipu-case:disabled { cursor: default; opacity: .55; }
+/* La case attendue : bordure dorée, pour que l'œil la trouve tout de suite. */
+.khipu-attendu { border: 2px solid var(--accent); box-shadow: 0 0 0 3px #e8c87033; opacity: 1; }
+/* scroll-margin : quand Khipu.tsx la fait défiler jusqu'à l'écran, la case s'arrête AU-DESSUS des boutons
+   collés en bas du panneau (.panneau-pied, sticky), au lieu de finir cachée dessous. */
+.khipu-attendu { scroll-margin: 1rem 0 7rem; }
+/* Déjà dite : cochée, atténuée. */
+.khipu-dit { background: #2e4a2a; border-color: #4f8a45; }
+.khipu-dit .khipu-nombre::after { content: " ✓"; font-size: .8rem; color: #9fdc8f; }

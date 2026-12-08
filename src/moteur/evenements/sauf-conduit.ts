@@ -16,7 +16,7 @@ const saufConduit: Evenement = {
   explication: [
     "Le maire désigne une personne, jamais lui-même : elle trouve asile au temple d'Inti.",
     "Elle ne peut pas être éliminée par le vote d'aujourd'hui : son siège n'est pas cliquable au vote.",
-    "L'asile couvre aussi le second vote d'une plaidoirie (or du Marchand).",
+    "L'asile couvre aussi le second vote d'une plaidoirie (fèves de cacao du Marchand).",
     "Il prend fin à l'aube suivante."
   ],
 

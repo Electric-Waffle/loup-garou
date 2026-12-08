@@ -2,8 +2,10 @@ import { aube } from "./aube";
 import { melanger, type Aleatoire } from "./distribution";
 import { appliquerResultat, tourDeCarte } from "./donner";
 import { EVENEMENTS, LISTE_EVENEMENTS } from "./evenements";
-import { ALIAS_JEUX, decisionDesJeux, jouerLesJeux, lancerLesJeux } from "./jeux-de-la-mort";
-import { braiseExplosee, exploserLaBraise, MENEUR as MENEUR_BRAISE, passerLaBraise, porteurDeLaBraise } from "./patate";
+import { ALIAS_JEUX, decisionDesJeux, jouerLesJeux } from "./jeux-de-la-mort";
+import { ALIAS_RECITATION, decisionDeLaRecitation } from "./evenements/demon-des-nombres";
+import { braiseExplosee, exploserLaBraise, ORACLE as ORACLE_BRAISE, passerLaBraise, porteurDeLaBraise } from "./patate";
+import { MODE_HYBRIDES_PAR_DEFAUT, type ModeHybrides } from "./hybrides";
 import { donnerTag } from "./recevoir";
 import { RELIQUE_PAR_DEFAUT, RELIQUES } from "./reliques";
 import { ROLES } from "./roles";
@@ -29,6 +31,7 @@ export interface OptionsPartie {
   cartesFantomes?: boolean;  // appeler la nuit les cartes activées que personne n'a reçues
   relique?: string;          // alias de la relique de la partie ; absent = la Pyramide de Chichén Itzá (aucun effet)
   totem?: boolean;           // totem d'immunité : donné la nuit 1, utilisable avant chaque vote
+  hybrides?: ModeHybrides;   // comment les hybrides passés chez les loups vivent avec la meute (hybrides.ts)
 }
 
 export interface DecisionCourante {
@@ -63,7 +66,7 @@ const ALIAS_RELIQUE = "relique";
 const ALIAS_TOTEM_DON = "totem-don";
 const ALIAS_TOTEM = "totem";
 const ALIAS_POUVOIR_DU_VOTE = "pouvoir-du-vote";
-const PSEUDO_CARTES = [ALIAS_TOTEM_DON, ALIAS_TOTEM, ALIAS_POUVOIR_DU_VOTE, ALIAS_JEUX];
+const PSEUDO_CARTES = [ALIAS_TOTEM_DON, ALIAS_TOTEM, ALIAS_POUVOIR_DU_VOTE, ALIAS_JEUX, ALIAS_RECITATION];
 
 const TAGS_BLOQUANTS: Record<string, string> = {
   enchante: "enchanté, il garde les yeux fermés",
@@ -118,6 +121,8 @@ export class Partie {
    * ATTENTION : assignée AVANT les crochets debut() des rôles, car donnerTag() l'interroge déjà.
    */
   relique: Relique;
+  /** L'option « Hybrides » de la préparation : voir hybrides.ts. */
+  modeHybrides: ModeHybrides;
   /** Ce que la relique retient d'un tour à l'autre (première victime déjà prise, larme utilisée…). */
   etatRelique: Record<string, any> = {};
 
@@ -126,6 +131,7 @@ export class Partie {
     this.aleatoire = options.aleatoire ?? Math.random;
     this.cartesFantomes = options.cartesFantomes ?? false;
     this.totemActif = options.totem ?? false;
+    this.modeHybrides = options.hybrides ?? MODE_HYBRIDES_PAR_DEFAUT;
     // POURQUOI le repli sur le défaut si l'alias est inconnu : des réglages enregistrés peuvent citer
     // une relique supprimée du code depuis ; mieux vaut la Pyramide de Chichén Itzá qu'une partie qui plante.
     this.relique = RELIQUES[options.relique ?? RELIQUE_PAR_DEFAUT] ?? RELIQUES[RELIQUE_PAR_DEFAUT];
@@ -171,6 +177,11 @@ export class Partie {
     return r;
   }
   roleDe(j: Joueur): Role { return this.role(j.role); }
+  /**
+   * Cet alias est-il une carte ? Une source de tag peut aussi être « vote », l'id d'un joueur, un événement…
+   * POURQUOI ici : un rôle ne peut pas importer le registre ROLES (le registre l'importe lui-même : boucle).
+   */
+  estUneCarte(alias: string): boolean { return ROLES[alias] !== undefined; }
   titre(alias: string): string { return this.apparence[alias]?.titre || this.role(alias).titre; }
   image(alias: string): string { return this.apparence[alias]?.image || this.role(alias).image; }
 
@@ -197,8 +208,37 @@ export class Partie {
     return this.vivants().filter(j => {
       const aCeRole = j.role === alias;
       const rejointCetteCarte = this.roleDe(j).rejoint?.includes(alias) ?? false;
-      return aCeRole || rejointCetteCarte || this.carteImitee(j) === alias;
+      const hybrideDeLaMeute = alias === "loup" && this.seReveilleAvecLaMeute(j);
+      return aCeRole || rejointCetteCarte || hybrideDeLaMeute || this.carteImitee(j) === alias;
     });
+  }
+
+  /* ---------- Les hybrides passés chez les loups (option « Hybrides », voir hybrides.ts) ---------- */
+
+  /** Une carte hybride du camp des loups : Rat-garou, Faux Parleur, Prêtre impur, Alux. */
+  estHybrideDesLoups(j: Joueur): boolean {
+    const role = this.roleDe(j);
+    return !!role.hybride && role.camp === "loups";
+  }
+
+  /** Les VRAIS loups vivants : les cartes du camp des loups qui ne sont pas hybrides (le Fou n'en est pas un). */
+  vraisLoupsVivants(): Joueur[] {
+    return this.vivants().filter(j => this.roleDe(j).camp === "loups" && !this.roleDe(j).hybride);
+  }
+
+  /**
+   * Cet hybride se réveille-t-il avec la meute (carte « loup ») ?
+   * ATTENTION : sans vrai loup vivant, seuls les « frères de meute » chassent encore ; les autres vont mourir à l'aube.
+   */
+  private seReveilleAvecLaMeute(j: Joueur): boolean {
+    if (!this.estHybrideDesLoups(j) || this.modeHybrides === "masques") return false;
+    return this.modeHybrides === "freres" || this.vraisLoupsVivants().length > 0;
+  }
+
+  /** Les hybrides réveillés avec la meute mais dont l'avis ne compte pas (mode « éveillés ») : rappelés à l'oracle. */
+  hybridesSansVoix(): Joueur[] {
+    if (this.modeHybrides !== "eveilles") return [];
+    return this.porteursDe("loup").filter(j => this.estHybrideDesLoups(j));
   }
   /** Carte volée que ce joueur joue en plus de la sienne (tag "imite" du Skinwalker). */
   carteImitee(j: Joueur): string | undefined {
@@ -332,12 +372,14 @@ export class Partie {
   }
 
   private ciblesDuType(type: TypeCible, moi?: Joueur): Joueur[] {
+    // Bâton de foudre du Conquistador : jusqu'à l'aube, personne n'ose approcher ceux qu'il protège.
+    const approchables = this.vivants().filter(j => !this.aTag(j, "tonnerre"));
     switch (type) {
       case "aucune": return [];
-      case "un_autre": return this.vivants().filter(j => j.id !== moi?.id);
+      case "un_autre": return approchables.filter(j => j.id !== moi?.id);
       case "un_mordu": return this.joueursAvecTag("mordu");
       case "n_importe_qui": return this.joueurs; // morts compris (Conciliabule)
-      default: return this.vivants();
+      default: return approchables;
     }
   }
 
@@ -392,12 +434,16 @@ export class Partie {
     // autre que la meute elle-même (barbare, hypnotiseur, voyante, amoureux, salamandre…) n'agit pas.
     // POURQUOI ici : comme l'enchantement, la règle vaut pour les rôles présents et futurs, sans les toucher.
     const bridee = this.loupsBrides() && !estUneEtape && alias !== "loup" && this.role(alias).camp === "loups";
-    const decision = bridee
-      ? this.decisionSansAction(alias, "la roulotte maléfique les a ratés : cette nuit, les loups ne peuvent que manger")
-      : tousBloques
-        ? this.decisionSansAction(alias, raisons[0]!)
-        : this.role(alias).decision!(this, moi);
-    return { ...this.carte(alias), moi, porteurs, decision, urgente: false };
+    // Balance de Pachacámac : le camp jugé au vote d'hier ne fait rien cette nuit (les loups ne mangent même pas).
+    const jugee = !estUneEtape && this.campJugeCetteNuit() === this.role(alias).camp;
+    const decision = jugee
+      ? this.decisionSansAction(alias, "la Balance de Pachacámac a jugé son camp : cette nuit, il ne fait rien")
+      : bridee
+        ? this.decisionSansAction(alias, "la roulotte maléfique les a ratés : cette nuit, les loups ne peuvent que manger")
+        : tousBloques
+          ? this.decisionSansAction(alias, raisons[0]!)
+          : this.role(alias).decision!(this, moi);
+    return { ...this.carte(alias), moi, porteurs, decision: this.avecLesIntouchables(decision), urgente: false };
   }
 
   /** Alias, titre et image d'une carte de rôle, tels que l'interface les affiche. */
@@ -451,7 +497,7 @@ export class Partie {
     // Pseudo-carte (totem, pouvoir du loup mort) : une règle de la partie, pas un rôle.
     if (PSEUDO_CARTES.includes(courante.alias)) {
       this.attente.shift();
-      // ATTENTION : les jeux de la mort ne journalisent PAS le choix : le meneur joue sans connaître le compteur,
+      // ATTENTION : les jeux de la mort ne journalisent PAS le choix : l'oracle joue sans connaître le compteur,
       // et le journal (qu'il lit) permettrait de le reconstituer.
       if (courante.alias !== ALIAS_JEUX) {
         this.log({ type: "action", source: courante.alias, joueur: courante.moi?.id, texte: `${courante.titre} : ${choix.id}` });
@@ -540,6 +586,7 @@ export class Partie {
     for (const joueur of this.vivants()) {
       aliasPresents.add(joueur.role);
       for (const carteRejointe of this.roleDe(joueur).rejoint ?? []) aliasPresents.add(carteRejointe);
+      if (this.seReveilleAvecLaMeute(joueur)) aliasPresents.add("loup");
       const imitee = this.carteImitee(joueur);
       if (imitee) aliasPresents.add(imitee);
     }
@@ -560,7 +607,7 @@ export class Partie {
       // Sans priorité : en fin de nuit, après toutes les cartes numérotées.
       .sort((a, b) => (a.priorite ?? 999) - (b.priorite ?? 999))
       .map(r => r.alias);
-    // Après la mort du meneur (apocalypse) : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
+    // Après la mort de l'oracle (apocalypse) : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
     if (this.etatEvenements.apocalypse) this.file = ["loup"];
 
     // Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un, avant toutes les cartes.
@@ -625,6 +672,24 @@ export class Partie {
     return this.etatEvenements.loupsBridesNuit === this.tour;
   }
 
+  /**
+   * Après le bâton de foudre du Conquistador, l'oracle prévient chaque carte qui vise quelqu'un que ces joueurs
+   * sont intouchables jusqu'à l'aube (ciblesDuType les retire déjà des cibles possibles).
+   */
+  private avecLesIntouchables(decision: Decision): Decision {
+    const intouchables = this.joueursAvecTag("tonnerre");
+    const vise = decision.choix.some(c => c.cible !== "aucune");
+    if (!intouchables.length || !vise) return decision;
+    const noms = intouchables.map(j => j.nom).join(" et ");
+    return { ...decision, message: `${decision.message} ⚡ Montrez-le : ${noms}, protégés par le bâton de foudre, sont intouchables jusqu'à l'aube.` };
+  }
+
+  /** Le camp que la Balance de Pachacámac empêche d'agir cette nuit, ou undefined. */
+  campJugeCetteNuit(): string | undefined {
+    const justice = this.etatEvenements.justice as { nuit: number; camp: string } | undefined;
+    return justice?.nuit === this.tour ? justice.camp : undefined;
+  }
+
   /** Les loups morts, dans l'ordre des sièges. « Loup » au sens du camp : les cartes hybrides passées chez les loups comptent. */
   loupsMorts(): Joueur[] {
     return this.joueurs.filter(j => !j.vivant && this.roleDe(j).camp === "loups");
@@ -635,6 +700,7 @@ export class Partie {
   /** Description de la décision d'une pseudo-carte, dans la forme de decisionCourante() (sans « urgente »). */
   private decisionDePseudoCarte(alias: string): Omit<DecisionCourante, "urgente"> | undefined {
     if (alias === ALIAS_JEUX) return decisionDesJeux(this);
+    if (alias === ALIAS_RECITATION) return decisionDeLaRecitation(this);
     if (alias === ALIAS_TOTEM_DON) {
       return {
         alias, titre: "Totem d'immunité", image: "🗿", porteurs: [],
@@ -686,6 +752,10 @@ export class Partie {
       }, "totem");
     } else if (alias === ALIAS_JEUX) {
       jouerLesJeux(this, choix.id);
+    } else if (alias === ALIAS_RECITATION) {
+      // Khipu maudit : la liste récitée dans l'ordre, le vote a lieu ; sinon, le jour se termine sans vote.
+      if (choix.id === "juste") this.consulterLeTotem();
+      else this.conclureUnJeuDuVote(undefined, { annonce: "Le village s'est trompé dans les nombres du khipu : il n'y aura pas de vote aujourd'hui.", retour: "vote" });
     } else if (alias === ALIAS_POUVOIR_DU_VOTE && choix.id === "oui") {
       this.etatEvenements.pouvoirDuVote = false; // usage unique
       this.etatEvenements.jourSaute = this.tour;
@@ -699,7 +769,7 @@ export class Partie {
    * Un jeu (compteur des jeux de la mort, explosion de la braise) désigne un perdant : il meurt COMME S'IL AVAIT ÉTÉ
    * VOTÉ. Même chemin que le vote : donnerTag("mort", cause "vote"), donc le Loup vampire meurt, l'ignifugé résiste,
    * et l'or paie la mort ; puis les crochets de fin de vote.
-   * @param perdant undefined : personne n'est éliminé (le meneur a perdu les jeux de la mort)
+   * @param perdant undefined : personne n'est éliminé (l'oracle a perdu les jeux de la mort)
    * @param annonce le texte public, lu au résultat du vote
    * @param retour la phase où revenir si l'or a payé la mort (le jeu recommence)
    * @returns true si le jour est conclu ; false si la mort a été consommée par l'or
@@ -727,9 +797,9 @@ export class Partie {
   }
 
   /**
-   * L'APOCALYPSE : le MENEUR « meurt » (il a retiré le dernier nombre des jeux de la mort, ou la braise lui a
+   * L'APOCALYPSE : l'ORACLE « meurt » (il a retiré le dernier nombre des jeux de la mort, ou la braise lui a
    * explosé entre les mains). Jusqu'à la fin de la partie, tous les pouvoirs sont perdus.
-   * ATTENTION : seule la mort du meneur la déclenche. Un joueur qui perd les jeux ou qui tient la braise meurt
+   * ATTENTION : seule la mort de l'oracle la déclenche. Un joueur qui perd les jeux ou qui tient la braise meurt
    * simplement, comme par un vote. Les loups
    * deviennent de simples Loups-Garous ; tous les autres vivants (Fou, Skinwalker, Aberration compris) de simples
    * villageois. Plus d'événement que le Soleil (tirerEvenement) et nuits réduites à la morsure (commencerNuit).
@@ -742,7 +812,7 @@ export class Partie {
     this.etatEvenements.pouvoirsEnAttente = true;
     this.ajouterInfo({
       pour: "tous",
-      texte: "Le meneur est mort : c'est l'apocalypse. Plus aucun pouvoir, il ne reste que des Loups-Garous et des villageois, et plus d'événement que le Soleil."
+      texte: "L'oracle est mort : c'est l'apocalypse. Plus aucun pouvoir, il ne reste que des Loups-Garous et des villageois, et plus d'événement que le Soleil."
     });
   }
 
@@ -759,26 +829,26 @@ export class Partie {
     for (const joueur of this.vivants()) {
       joueur.role = this.roleDe(joueur).camp === "loups" ? "loup" : "villageois";
       joueur.memoire = this.role(joueur.role).init?.() ?? {};
-      joueur.tags = joueur.tags.filter(t => t.type !== "imite" && t.type !== "horrifie");
+      joueur.tags = joueur.tags.filter(t => !["imite", "horrifie", "garde", "otage", "tonnerre"].includes(t.type));
     }
   }
 
   /**
-   * Le porteur de la braise sacrée (un joueur, ou le meneur : `chezLeMeneur`) et le moment où il l'a reçue, ou
+   * Le porteur de la braise sacrée (un joueur, ou l'oracle : `chezLOracle`) et le moment où il l'a reçue, ou
    * undefined s'il n'y a pas de braise. Jamais les seuils d'explosion.
    */
-  braise(): { detenteur?: Joueur; chezLeMeneur: boolean; depuis: number } | undefined {
+  braise(): { detenteur?: Joueur; chezLOracle: boolean; depuis: number } | undefined {
     const porteur = porteurDeLaBraise(this);
     if (!porteur) return undefined;
-    const chezLeMeneur = porteur.detenteur === MENEUR_BRAISE;
-    return { detenteur: chezLeMeneur ? undefined : this.joueur(porteur.detenteur), chezLeMeneur, depuis: porteur.depuis };
+    const chezLOracle = porteur.detenteur === ORACLE_BRAISE;
+    return { detenteur: chezLOracle ? undefined : this.joueur(porteur.detenteur), chezLOracle, depuis: porteur.depuis };
   }
   /** Le temps d'explosion de la braise est-il atteint après `ecoule` secondes de débat ? */
   braiseDoitExploser(ecoule: number): boolean {
     return this.phase === "debat" && !this.plaidoirie && braiseExplosee(this, ecoule);
   }
   exploserLaBraise(ecoule: number): void { exploserLaBraise(this, ecoule); }
-  /** @param versId un joueur, ou "meneur" ; ignoré quand la braise est chez le meneur (maire, sinon joueur au hasard) */
+  /** @param versId un joueur, ou "oracle" ; ignoré quand la braise est chez l'oracle (maire, sinon joueur au hasard) */
   passerLaBraise(versId: string | undefined, ecoule: number): void { passerLaBraise(this, versId, ecoule); }
 
   /**
@@ -787,6 +857,11 @@ export class Partie {
    */
   private ouvrirPhaseDeVote(): void {
     this.changerPhase("vote");
+    this.consulterLeTotem();
+  }
+
+  /** Le détenteur du totem, s'il y en a un, est consulté avant le vote (décision urgente). */
+  private consulterLeTotem(): void {
     const detenteur = this.joueursAvecTag("totem")[0];
     if (detenteur) this.attente.push({ alias: ALIAS_TOTEM, joueur: detenteur.id });
   }
@@ -849,7 +924,7 @@ export class Partie {
   }
 
   private tirerEvenement(exclure?: string): Evenement | undefined {
-    // Après la mort du meneur (apocalypse), plus aucun événement que le Soleil.
+    // Après la mort de l'oracle (apocalypse), plus aucun événement que le Soleil.
     if (this.etatEvenements.apocalypse) return EVENEMENTS.soleil;
     return this.auHasard(LISTE_EVENEMENTS.filter(e => e.alias !== exclure && e.possible?.(this) !== false));
   }
@@ -893,10 +968,11 @@ export class Partie {
   ouvrirVote(secondesRestantes?: number): void {
     const doitReporter = this.evenement?.reporteLeTempsRestant && this.reportDuSablier === undefined;
     if (doitReporter && secondesRestantes !== undefined) this.reportDuSablier = secondesRestantes;
-    // Jeux de la mort : le jeu remplace le vote (et la consultation du totem : il n'y a aucune voix à annuler).
+    // Un jeu remplace le vote (Jeux de la mort, Khipu maudit) : c'est lui qui décide de la suite.
+    // Le totem n'est pas consulté ici : le Khipu le consulte s'il laisse le vote avoir lieu.
     if (this.evenement?.remplaceLeVote) {
       this.changerPhase("vote");
-      lancerLesJeux(this);
+      this.evenement.remplaceLeVote.lancer(this);
       return;
     }
     this.ouvrirPhaseDeVote();
@@ -912,6 +988,12 @@ export class Partie {
     // ATTENTION : vérifié AVANT tout changement d'état, pour que l'oracle puisse recliquer.
     if (id && this.aTag(this.joueur(id), "sauf_conduit")) {
       throw new Error(`${this.joueur(id).nom} a trouvé asile au temple : il ne peut pas être éliminé aujourd'hui.`);
+    }
+    if (id && this.aTag(this.joueur(id), "garde")) {
+      throw new Error(`${this.joueur(id).nom} est sous la garde du conquistador : personne ne peut voter contre lui.`);
+    }
+    if (id && this.aTag(this.joueur(id), "prisonnier")) {
+      throw new Error(`${this.joueur(id).nom} est en prison : personne ne peut voter contre lui.`);
     }
     if (id && this.aTag(this.joueur(id), "immunise")) {
       throw new Error(`${this.joueur(id).nom} a utilisé son totem d'immunité : aucun vote ne compte contre lui.`);
@@ -1089,6 +1171,9 @@ export class Partie {
       rappels.push(`Pantomime : tout le monde débat, mais seul le vote de ${votant.nom} comptera. Ne le révélez qu'à la fin du débat.`);
     }
     rappels.push(...(this.relique.rappelsDuDebat?.(this) ?? []));
+    for (const joueur of this.joueursAvecTag("prisonnier")) {
+      rappels.push(`${joueur.nom} est en prison (conquistador) : il n'a pas le droit de parler.`);
+    }
     return rappels;
   }
 
@@ -1120,6 +1205,13 @@ export class Partie {
       if (hypnotiseur?.vivant) {
         rappels.push(`Faire pointer ${joueur.nom} vers le même joueur que ${hypnotiseur.nom} : il est dirigé.`);
       }
+    }
+    const gardes = this.joueursAvecTag("garde");
+    if (gardes.length) {
+      rappels.push(`${gardes.map(j => j.nom).join(" et ")} : sous la garde du conquistador, personne ne peut voter contre eux.`);
+    }
+    for (const joueur of this.joueursAvecTag("prisonnier")) {
+      rappels.push(`${joueur.nom} est en prison : il ne vote pas, et personne ne peut voter contre lui.`);
     }
     for (const joueur of this.joueursAvecTag("immunise")) {
       rappels.push(`${joueur.nom} a utilisé son totem d'immunité : ne comptez aucune voix contre lui.`);

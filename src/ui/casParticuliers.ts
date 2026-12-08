@@ -121,7 +121,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
   },
   {
     titre: "Le Rat-garou, dernier de la meute",
-    contexte: "Le dernier vrai loup meurt. Il ne reste que le Rat-garou dans le camp des loups.",
+    contexte: "Le dernier vrai loup meurt. Il ne reste que le Rat-garou dans le camp des loups (option « Hybrides » : éveillés).",
     roles: ["rat-garou"],
     table: [
       { role: "rat-garou" },
@@ -130,8 +130,9 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
       { role: "villageois" }
     ],
     etapes: [
-      { quoi: "Face à plusieurs joueurs, il meurt à l'aube suivante.", pourquoi: "Sa carte vérifie à chaque aube s'il est le dernier vivant du camp des loups." },
-      { quoi: "Face à un seul joueur, le village gagne tout de suite.", pourquoi: "Sinon « 1 loup contre 1 » ferait gagner les loups avant que l'aube ne le tue : la victoire le traite à part." }
+      { quoi: "Le village gagne tout de suite, même si le Rat-garou est encore en vie.", pourquoi: "Sans vrai loup vivant, les hybrides des loups ne comptent plus pour la victoire : ils mourraient à l'aube." },
+      { quoi: "Si la partie continue (une Aberration en vie, par exemple), il meurt à l'aube suivante.", pourquoi: "Chaque aube, le moteur tue les hybrides des loups quand il ne reste plus de vrai loup." },
+      { quoi: "Avec l'option « frères de meute », il survit et chasse seul, comme un vrai loup.", pourquoi: "Dans ce mode, les hybrides des loups comptent comme de vrais loups." }
     ]
   },
   {
@@ -264,8 +265,8 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
     ]
   },
   {
-    titre: "L'or du Marchand passe aux loups",
-    contexte: "Les loups dévorent le Marchand. Plus tard, le village vote contre le loup qui a hérité de l'or.",
+    titre: "Les fèves du Marchand passent aux loups",
+    contexte: "Les loups dévorent le Marchand. Plus tard, le village vote contre le loup qui a hérité de ses fèves de cacao.",
     roles: ["marchand", "loup-vampire"],
     table: [
       { role: "marchand", tags: ["mort"] },
@@ -274,30 +275,31 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
       { role: "villageois" }
     ],
     etapes: [
-      { quoi: "L'or passe à un des loups vivants, tiré au hasard.", pourquoi: "L'or va à un des tueurs : ici, ceux qui chassent avec la meute." },
-      { quoi: "Voté, ce loup dépense l'or : le vote est annulé, il a seul la parole, puis le village revote.", pourquoi: "La règle de l'or vaut pour tout porteur, pas seulement pour le Marchand." },
-      { quoi: "Un Loup vampire peut ainsi racheter le seul vote qui pouvait le tuer.", pourquoi: "L'or est vérifié avant la mort par le vote." }
+      { quoi: "Les fèves passent à un des loups vivants, tiré au hasard.", pourquoi: "Les fèves vont à un des tueurs : ici, ceux qui chassent avec la meute." },
+      { quoi: "Voté, ce loup dépense les fèves : le vote est annulé, il a seul la parole, puis le village revote.", pourquoi: "La règle des fèves vaut pour tout porteur, pas seulement pour le Marchand." },
+      { quoi: "Un Loup vampire peut ainsi racheter le seul vote qui pouvait le tuer.", pourquoi: "Les fèves sont vérifiées avant la mort par le vote." }
     ]
   },
   {
-    titre: "Le Conquistador tire sur l'or",
-    contexte: "Le Conquistador tire sa balle sur le Marchand, qui a encore son or.",
-    roles: ["conquistador", "marchand"],
+    titre: "Le Conquistador maire est voté",
+    contexte: "Le Conquistador, qui n'a pas encore tiré, est le maire. Le village vote contre lui. La nuit suivante, les loups tentent de le dévorer.",
+    roles: ["conquistador"],
     table: [
-      { role: "conquistador", tags: ["or"] },
-      { role: "marchand", tags: ["mort"] },
+      { role: "conquistador", tags: ["maire", "garde", "tonnerre"] },
       { role: "loup" },
-      { role: "salvateur" }
+      { role: "villageois" },
+      { role: "villageois" }
     ],
     etapes: [
-      { quoi: "Le Marchand meurt, même protégé par le Salvateur.", pourquoi: "Une balle n'est pas une morsure : la protection ne bloque que les morsures." },
-      { quoi: "Le Conquistador récupère sa balle : il pourra tirer une autre nuit.", pourquoi: "Sa carte regarde, avant le tir, si la victime porte de l'or." },
-      { quoi: "Il hérite aussi de l'or, et pourra racheter son propre vote.", pourquoi: "L'or d'un mort passe à son tueur vivant : ici, le Conquistador." }
+      { quoi: "Il ne meurt pas : il s'enferme seul dans son palais, et le vote s'arrête là. Tout le monde comprend que c'est le Conquistador, sans que sa carte soit retournée.", pourquoi: "Voté avec sa balle, il prend le maire en otage ; maire lui-même, il ne peut pas se prendre en otage, il est donc seul sous sa garde." },
+      { quoi: "Personne ne peut plus voter contre lui, et rien ne l'atteint.", pourquoi: "La garde vaut pour lui comme pour un otage : même protection, à un seul joueur." },
+      { quoi: "Les loups le mordent : il tire, la morsure échoue, et l'oracle annonce le tonnerre. Plus aucune carte ne peut le choisir jusqu'à l'aube.", pourquoi: "La première carte qui tente quelque chose contre un protégé déclenche le bâton de foudre." },
+      { quoi: "À l'aube, il se rend : il est emprisonné et perd son écharpe. Le village élit un nouveau maire.", pourquoi: "Sa balle tirée, la garde prend fin à l'aube suivante. Un prisonnier ne parle plus et ne vote plus : il ne peut pas rester maire." }
     ]
   },
   {
     titre: "Le Loup salamandre et le Jugement d'Inti",
-    contexte: "Jour de Jugement d'Inti. Le village vote contre un joueur ignifuge qui a de l'or.",
+    contexte: "Jour de Jugement d'Inti. Le village vote contre un joueur ignifuge qui a des fèves de cacao.",
     roles: ["loup-salamandre", "marchand"],
     table: [
       { role: "marchand", tags: ["ignifuge", "or"] },
@@ -306,7 +308,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
       { role: "loup" }
     ],
     etapes: [
-      { quoi: "Premier vote : il paie avec son or, plaide seul, et le village revote.", pourquoi: "L'or passe avant la salamandre : il rachète d'abord le vote." },
+      { quoi: "Premier vote : il paie avec ses fèves, plaide seul, et le village revote.", pourquoi: "Les fèves passent avant la salamandre : il rachète d'abord le vote." },
       { quoi: "Vote final : il entre dans les flammes et en ressort indemne.", pourquoi: "La mort par le vote d'un joueur ignifuge est bloquée, et le village l'apprend." },
       { quoi: "Le maire meurt du Jugement d'Inti.", pourquoi: "Un vote bloqué compte comme « personne n'est éliminé » : aucun loup n'est tombé." }
     ]
@@ -425,7 +427,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
     ],
     etapes: [
       { quoi: "Un joueur vivant du camp du village, tiré au hasard, est possédé : il devient Loup-Garou.", pourquoi: "Sa mort par le vote lui donne « possédé » puis change sa carte en Loup-Garou." },
-      { quoi: "Le possédé garde ses liens : amoureux, or…", pourquoi: "Changer de carte ne retire ni les tags ni la mémoire du joueur." },
+      { quoi: "Le possédé garde ses liens : amoureux, fèves de cacao…", pourquoi: "Changer de carte ne retire ni les tags ni la mémoire du joueur." },
       { quoi: "Tué autrement (morsure, poison, chagrin), le Loup-démon meurt sans posséder personne.", pourquoi: "Seule la mort par le vote déclenche la possession." }
     ]
   },
@@ -475,7 +477,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
     ],
     etapes: [
       { quoi: "Sa carte devient Prêtre impur, du camp des loups.", pourquoi: "Le choix « impur » lui donne le tag « devient »." },
-      { quoi: "Les loups ne le savent pas : il ne se réveille pas avec eux.", pourquoi: "Le Prêtre impur ne rejoint pas la carte des loups." },
+      { quoi: "Les loups le savent ou non selon l'option « Hybrides » : masqué, il ne se réveille pas avec eux.", pourquoi: "Toutes les cartes hybrides des loups suivent la même option de la préparation." },
       { quoi: "Il compte comme un loup : le village doit l'éliminer aussi pour gagner.", pourquoi: "La victoire compte les camps, et le sien est celui des loups." },
       { quoi: "Mort, il peut encore chuchoter au maire pour le tromper.", pourquoi: "Comme le Prêtre pur, mort, il garde les yeux ouverts le jour et les ferme la nuit." }
     ]
@@ -592,7 +594,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
   },
   {
     titre: "Le Loup hypnotiseur au jour de plaidoirie",
-    contexte: "La nuit, l'hypnotiseur réduit un joueur au silence. Le jour, le Marchand rachète son vote avec l'or.",
+    contexte: "La nuit, l'hypnotiseur réduit un joueur au silence. Le jour, le Marchand rachète son vote avec ses fèves de cacao.",
     roles: ["loup-hypnotiseur", "marchand"],
     table: [
       { role: "loup-hypnotiseur" },

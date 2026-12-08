@@ -10,6 +10,7 @@ import cupidon from "./cupidon";
 import fauxParleur from "./faux-parleur";
 import conquistador from "./conquistador";
 import fee from "./fee";
+import alux from "./alux";
 import sourcier from "./sourcier";
 import hurleur from "./hurleur";
 import skinwalker from "./skinwalker";
@@ -67,6 +68,7 @@ export const LISTE_ROLES: Role[] = [
   loupSalamandre,
   fou,
   fee,
+  alux,
   arlequin,
   marchand,
   pretre,

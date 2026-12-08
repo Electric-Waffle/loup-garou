@@ -1,5 +1,5 @@
 import type { Evenement } from "../types";
-import { COULEURS, lancerLaBalle, NOM_DE_COULEUR, type ResultatRoulotte } from "./roulotte";
+import { CHANCES, COULEURS, decisionDeLaBalle, lancerLaBalle, NOM_DE_COULEUR, type ResultatRoulotte } from "./roulotte";
 
 /** L'état de la balle du jour, tel que roulotte.ts l'y a rangé. */
 const balleDuJour = (partie: { etatDuJour: Record<string, any> }) => partie.etatDuJour.roulotte as ResultatRoulotte | undefined;
@@ -10,6 +10,7 @@ const balleDuJour = (partie: { etatDuJour: Record<string, any> }) => partie.etat
  *
  * Déroulé (trois décisions au plus, d'où Evenement.fini) :
  *   1. un loup mort (le premier dans l'ordre des sièges, porte-parole des loups morts) choisit une couleur ;
+ *   1 bis. l'oracle accepte le résultat, ou relance la roue autant de fois qu'il veut (decisionDeLaBalle) ;
  *   2. balle sur sa couleur : il désigne un joueur, enchanté jusqu'à la fin de la nuit prochaine (« enchante »,
  *      comme la Fée : sa carte ne fait rien ce soir). Sinon : les loups ne feront que manger ce soir
  *      (etatEvenements.loupsBridesNuit, lu par decisionCourante : ni barbare, ni hypnotiseur, ni voyante…) ;
@@ -42,9 +43,12 @@ const roulotteMalefique: Evenement = {
     const balle = balleDuJour(partie);
     if (!balle) {
       return {
-        message: `${loupMort.nom}, loup mort, mise la chance des loups sur une couleur. S'il gagne, il enchante un joueur ; sinon, les loups ne feront que manger ce soir. Sur le vert (1 chance sur 5), il pourrait en plus faire passer un vote.`,
+        message: `${loupMort.nom}, loup mort, mise la chance des loups sur une couleur : juste, il enchante un joueur ; faux, les loups ne feront que manger ce soir. ${CHANCES} Le vert gagnant fait aussi passer un vote.`,
         choix: COULEURS
       };
+    }
+    if (balle.etape === "accepter") {
+      return decisionDeLaBalle(balle.gagne ? `${loupMort.nom} enchante` : "loups privés de pouvoirs");
     }
     if (balle.etape === "enchanter") {
       return {
@@ -64,9 +68,15 @@ const roulotteMalefique: Evenement = {
   agir(choix, partie, loupMort) {
     const balle = balleDuJour(partie);
 
-    // 1. La couleur : la balle roule.
-    if (!balle) {
-      const nouvelle = lancerLaBalle(partie, choix.id);
+    // 1. La couleur, ou une relance : la balle roule, rien n'arrive encore.
+    if (!balle || (balle.etape === "accepter" && choix.id === "relancer")) {
+      lancerLaBalle(partie, balle?.demande ?? choix.id);
+      return;
+    }
+
+    // 1 bis. L'oracle accepte le résultat : il s'applique.
+    if (balle.etape === "accepter") {
+      const nouvelle = balle;
       const infos = [{
         pour: "tous",
         texte: `Les loups morts misaient sur le ${NOM_DE_COULEUR[nouvelle.demande]} : la balle s'arrête sur le ${NOM_DE_COULEUR[nouvelle.tombee]}.`
@@ -77,6 +87,7 @@ const roulotteMalefique: Evenement = {
         if (nouvelle.tombee === "vert") partie.etatEvenements.pouvoirDuVote = true;
         nouvelle.notesOracle.push(`${loupMort.nom} va enchanter un joueur.`);
       } else {
+        nouvelle.etape = "fini";
         partie.etatEvenements.loupsBridesNuit = partie.tour + 1;
         nouvelle.notesOracle.push("Ce soir, les loups ne pourront que manger : aucun autre pouvoir de loup.");
       }

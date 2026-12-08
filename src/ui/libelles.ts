@@ -104,7 +104,7 @@ export const TAGS: Record<string, string> = {
   maire: "🎖️ maire",
   enchante: "✨ enchanté",
   lie: "🎭 lié",
-  or: "💰 or",
+  or: "🫘 fèves de cacao",
   blesse: "🩹 blessé",
   renforce: "🧱 maison renforcée",
   invulnerable: "🦇 invulnérable",
@@ -129,6 +129,10 @@ export const TAGS: Record<string, string> = {
   braise: "🔥 braise sacrée",
   totem: "🗿 totem d'immunité",
   immunise: "🗿 immunisé (totem utilisé)",
+  garde: "🛡️ sous la garde du conquistador",
+  otage: "⛓️ otage",
+  tonnerre: "⚡ intouchable (bâton de foudre)",
+  prisonnier: "🔒 en prison",
   mort: "⚰️ mort"
 };
 

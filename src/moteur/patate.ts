@@ -11,9 +11,9 @@ import { donnerTag } from "./recevoir";
  * Celui qui tient la braise quand elle explose meurt comme s'il avait été voté, le débat s'arrête, le vote
  * saute : on passe directement à la nuit (Partie.conclureUnJeuDuVote).
  *
- * LE MENEUR peut la recevoir (n'importe quel joueur peut la lui passer). Il ne la passe qu'au MAIRE, ou à un
+ * L'ORACLE peut la recevoir (n'importe quel joueur peut la lui passer). Il ne la passe qu'au MAIRE, ou à un
  * joueur vivant au hasard s'il n'y a pas de maire. Si elle lui explose entre les mains, il « meurt » : personne
- * n'est éliminé, mais c'est l'APOCALYPSE (Partie.perdreLesPouvoirs). Elle ne se déclenche que par la mort du meneur.
+ * n'est éliminé, mais c'est l'APOCALYPSE (Partie.perdreLesPouvoirs). Elle ne se déclenche que par la mort de l'oracle.
  *
  * FLUX : l'événement tire N et T et désigne le premier porteur (distribuerLaBraise). Pendant le débat,
  * l'interface donne le temps de débat écoulé au moteur : à chaque seconde (patateExplose), et quand l'oracle
@@ -29,8 +29,8 @@ import { donnerTag } from "./recevoir";
  * ATTENTION : si l'or paie la mort, la braise n'a pas explosé « pour de bon » : N et T sont retirés, et le
  * même joueur la garde.
  */
-/** Le meneur, dans le champ `detenteur` : ce n'est pas un joueur de la table. */
-export const MENEUR = "meneur";
+/** L'oracle, dans le champ `detenteur` : ce n'est pas un joueur de la table. */
+export const ORACLE = "oracle";
 export const PASSES_MIN = 4;
 export const PASSES_MAX = 15;
 export const PLAFOND = 20;                     // explosion absolue au 20ᵉ passage
@@ -40,7 +40,7 @@ const TEMPS_MIN = 3 * 60;
 const TEMPS_MAX = 8 * 60;
 
 interface EtatBraise {
-  detenteur: string;       // id d'un joueur, ou MENEUR
+  detenteur: string;       // id d'un joueur, ou ORACLE
   passes: number;          // passages déjà effectués
   cible: number;           // explose au passage numéro `cible`
   tempsExplosion: number;  // explose quand le débat a duré autant de secondes
@@ -83,10 +83,10 @@ export function braiseExplosee(partie: Partie, ecoule: number): boolean {
 /** La braise éclate entre les mains de son porteur. Renvoie false si l'or a payé et que le jeu continue. */
 export function exploserLaBraise(partie: Partie, ecoule: number): boolean {
   const etat = etatDe(partie)!;
-  // Chez le meneur : il « meurt », personne n'est éliminé, et c'est l'apocalypse.
-  if (etat.detenteur === MENEUR) {
+  // Chez l'oracle : il « meurt », personne n'est éliminé, et c'est l'apocalypse.
+  if (etat.detenteur === ORACLE) {
     partie.conclureUnJeuDuVote(undefined, {
-      annonce: "La braise sacrée explose entre les mains du meneur : c'est lui qui « meurt », personne n'est éliminé.",
+      annonce: "La braise sacrée explose entre les mains de l'oracle : c'est lui qui « meurt », personne n'est éliminé.",
       retour: "debat"
     });
     partie.perdreLesPouvoirs();
@@ -112,18 +112,18 @@ export function passerLaBraise(partie: Partie, versId: string | undefined, ecoul
   if (!etat) throw new Error("Aucune braise en jeu.");
   if (partie.phase !== "debat") throw new Error("La braise ne se passe que pendant le débat.");
 
-  // Qui la reçoit. undefined = le meneur.
+  // Qui la reçoit. undefined = l'oracle.
   let cible: Joueur | undefined;
-  if (etat.detenteur === MENEUR) {
-    // Le meneur ne choisit pas : le maire, sinon un joueur vivant au hasard.
+  if (etat.detenteur === ORACLE) {
+    // L'oracle ne choisit pas : le maire, sinon un joueur vivant au hasard.
     cible = partie.joueursAvecTag("maire")[0] ?? partie.auHasard(partie.vivants());
     if (!cible) throw new Error("Personne à qui passer la braise.");
-  } else if (versId !== MENEUR) {
+  } else if (versId !== ORACLE) {
     cible = partie.joueur(versId ?? "");
     if (!cible.vivant || cible.id === etat.detenteur) throw new Error("La braise doit aller à un autre joueur vivant.");
   }
-  const nomDuReceveur = cible ? cible.nom : "le meneur";
-  const nomDuPorteur = etat.detenteur === MENEUR ? "le meneur" : partie.joueur(etat.detenteur).nom;
+  const nomDuReceveur = cible ? cible.nom : "l'oracle";
+  const nomDuPorteur = etat.detenteur === ORACLE ? "l'oracle" : partie.joueur(etat.detenteur).nom;
 
   const passage = etat.passes + 1;
   const garde = ecoule - etat.depuis;
@@ -136,9 +136,9 @@ export function passerLaBraise(partie: Partie, versId: string | undefined, ecoul
   // Porteur qui a attendu : l'explosion prévue est repoussée, le passage a lieu.
   if (passage === etat.cible) etat.cible = entierEntre(partie, passage + 1, PLAFOND);
 
-  // Le tag suit la braise ; le meneur n'est pas un joueur, il n'en porte pas.
-  if (etat.detenteur !== MENEUR) partie.retirerTag(partie.joueur(etat.detenteur), "braise", 0);
-  etat.detenteur = cible ? cible.id : MENEUR;
+  // Le tag suit la braise ; l'oracle n'est pas un joueur, il n'en porte pas.
+  if (etat.detenteur !== ORACLE) partie.retirerTag(partie.joueur(etat.detenteur), "braise", 0);
+  etat.detenteur = cible ? cible.id : ORACLE;
   etat.passes = passage;
   etat.depuis = ecoule;
   partie.log({ type: "action", source: "braise", texte: `La braise passe de ${nomDuPorteur} à ${nomDuReceveur}.` });

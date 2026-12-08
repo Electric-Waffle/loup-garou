@@ -2,7 +2,7 @@
  *  PartieVue.tsx — l'écran de jeu de l'oracle
  * =====================================================================================
  *
- *  La table, avec chaque joueur, sa carte et ses tags ; et le panneau du meneur, qui affiche :
+ *  La table, avec chaque joueur, sa carte et ses tags ; et le panneau de l'oracle, qui affiche :
  *    - les infos privées à montrer tout de suite (ce que la Voyante vient de voir…) ;
  *    - la DÉCISION en cours (une carte appelée la nuit, ou une décision urgente comme le
  *      Chasseur), avec ses options et le choix des cibles ;
@@ -43,7 +43,9 @@ import { Cadran, finDuCadran, TitreDeFin, type FinCadran } from "./Cadran";
 import { FicheCarte } from "./FicheCarte";
 import { decouperTag } from "./libelles";
 import { Modale } from "./Modale";
+import { Khipu } from "./Khipu";
 import { Roulotte } from "./Roulotte";
+import { ALIAS_RECITATION } from "../moteur/evenements/demon-des-nombres";
 import { Visuel } from "./Visuel";
 import { ATTENTE_AVANT_DE_PASSER } from "../moteur/patate";
 
@@ -192,7 +194,7 @@ export function PartieVue({
   // Braise sacrée : l'oracle a appuyé sur « Passer la braise » et choisit qui la reçoit. La valeur est le temps de
   // débat écoulé à cet instant (le minuteur est en pause jusqu'à la fin du choix). null = pas de passage en cours.
   const [passage, setPassage] = useState<number | null>(null);
-  // Téléphone : le panneau du meneur se replie pour laisser toute la place à la table.
+  // Téléphone : le panneau de l'oracle se replie pour laisser toute la place à la table.
   const [panneauReplie, setPanneauReplie] = useState(false);
   const [journalOuvert, setJournalOuvert] = useState(false);
   // Le contenu défilant du panneau : on le ramène en haut à chaque nouvelle étape (voir l'effet ci-dessous).
@@ -216,7 +218,7 @@ export function PartieVue({
     setErreur(null);
     setDesigne(null);
     setPassage(null);
-    // Une nouvelle étape réclame l'attention du meneur : le panneau se rouvre de lui-même.
+    // Une nouvelle étape réclame l'attention de l'oracle : le panneau se rouvre de lui-même.
     setPanneauReplie(false);
     // ATTENTION : le <div> défilant est le MÊME d'une étape à l'autre (React le réutilise), il garde
     // donc sa position de défilement. Sans cette ligne, une étape s'ouvrirait au milieu de son texte.
@@ -377,7 +379,7 @@ export function PartieVue({
     // L'élection du maire se joue comme le vote : un clic sur un joueur vivant.
     // Sauf-conduit (événement) : impossible à éliminer aujourd'hui, son siège n'est pas cliquable au vote.
     // Totem d'immunité utilisé : même effet, aucune voix ne compte contre lui.
-    const protegeParSaufConduit = enVote && (partie.aTag(joueur, "sauf_conduit") || partie.aTag(joueur, "immunise"));
+    const protegeParSaufConduit = enVote && ["sauf_conduit", "immunise", "garde", "prisonnier"].some(tag => partie.aTag(joueur, tag));
     // Aberration : si tous les villageois sont horrifiés, aucun siège n'est cliquable au vote.
     const voteInterdit = enVote && partie.voteImpossible() !== undefined;
     // Jeux de la mort : le vote est remplacé par une décision urgente, les sièges ne se touchent pas.
@@ -542,6 +544,11 @@ export function PartieVue({
               {/* Roulotte : la roue de l'étape précédente reste visible pendant les décisions suivantes. */}
               {courante.evenement && <Roulotte partie={partie} />}
 
+              {/* Khipu maudit : la grille à cocher pendant la récitation. key : chaque jour repart de zéro. */}
+              {courante.alias === ALIAS_RECITATION && (
+                <Khipu key={partie.tour} nombres={partie.etatDuJour.khipu ?? []} recitation />
+              )}
+
               {courante.decision.message && <p>{courante.decision.message}</p>}
 
               {/* Compte à rebours demandé par la carte (Réunion des amoureux).
@@ -574,12 +581,13 @@ export function PartieVue({
                   {/* POURQUOI pas de "Passer" pour une décision urgente : la partie ne peut pas
                       avancer tant qu'elle n'est pas jouée. Le rôle doit donc proposer lui-même une
                       option "ne rien faire" (comme "Ne pas tirer" pour le Chasseur). */}
-                  {!courante.urgente && (
+                  {/* Un événement entamé (la roue a tourné) ne se remplace plus : le moteur refuserait. */}
+                  {!courante.urgente && !(courante.evenement && partie.evenementEntame) && (
                     <button className="bouton bouton-discret" onClick={() => agir(() => partie.passer())}>
                       {courante.evenement ? "Passer (Inti rayonne)" : "Passer"}
                     </button>
                   )}
-                  {courante.evenement && (
+                  {courante.evenement && !partie.evenementEntame && (
                     <button className="bouton bouton-discret" onClick={() => agir(() => partie.autreEvenement())}>
                       Un autre
                     </button>
@@ -715,8 +723,10 @@ function EtapeDeJour({
       // Les infos publiques de l'événement (aucun événement actuel n'en donne à la validation, mais un futur événement le pourra), affichées l'une sous l'autre.
       // Celles de la nuit ont déjà été lues au rapport de l'aube.
       // Roulotte : ses annonces sont lues par <Roulotte>, après l'arrêt de la roue (sinon elles la spoileraient).
+      // Khipu : la liste est dessinée case par case (<Khipu>), plutôt qu'en une longue ligne de texte.
       const avecRoulotte = partie.etatDuJour.roulotte !== undefined;
-      const infosPubliques = avecRoulotte ? [] : partie.infosPubliques(["evenement"]);
+      const khipu: number[] | undefined = partie.etatDuJour.khipu;
+      const infosPubliques = avecRoulotte || khipu ? [] : partie.infosPubliques(["evenement"]);
       return (
         <section>
           <h2>Événement</h2>
@@ -725,7 +735,7 @@ function EtapeDeJour({
               <Visuel src={evenement.image} nom={evenement.titre} taille={56} />
               <div>
                 <h3>{evenement.titre}</h3>
-                <p className="aide">{evenement.description}</p>
+                {!applique && <p className="aide">{evenement.description}</p>}
               </div>
             </div>
           )}
@@ -733,7 +743,16 @@ function EtapeDeJour({
           {infosPubliques.map((texte, index) => (
             <p key={index} className="info-publique">{texte}</p>
           ))}
+          {khipu && (
+            <>
+              <p className="info-publique">À lire lentement, une seule fois. Personne n'écrit.</p>
+              <Khipu nombres={khipu} />
+            </>
+          )}
           <Roulotte partie={partie} />
+          {/* POURQUOI la description en dessous une fois l'événement appliqué : au téléphone, le panneau est
+              petit, et le résultat (la liste, le verdict de la roue) compte plus qu'une règle déjà lue. */}
+          {applique && evenement && <p className="aide">{evenement.description}</p>}
           <div className="panneau-pied">
             {applique && partie.jourEstSaute() ? (
               // Un pouvoir a fait passer le vote (roulotte maléfique) : ni débat ni vote, on retourne à la nuit.
@@ -783,7 +802,7 @@ function EtapeDeJour({
       );
 
     case "debat": {
-      // Second débat payé avec l'or : le moteur dit qui parle seul.
+      // Second débat payé avec les fèves de cacao : le moteur dit qui parle seul.
       const accuse = partie.plaidoirie ? partie.joueur(partie.plaidoirie) : undefined;
       // shortcut : l'interface connaît les alias des deux prêtres ; à remplacer par un champ de Role si d'autres rappels arrivent.
       // Un prêtre « sans pouvoir » (Ancien éliminé par le village) ne chuchote plus, même mort.
@@ -804,7 +823,7 @@ function EtapeDeJour({
       return (
         <section>
           <h2>{accuse ? `Plaidoirie de ${accuse.nom}` : "Débat"}</h2>
-          {accuse && <p className="info-publique">{accuse.nom} a payé avec son or : lui seul a la parole, puis le village revote.</p>}
+          {accuse && <p className="info-publique">{accuse.nom} a payé avec ses fèves de cacao : lui seul a la parole, puis le village revote.</p>}
           {rappelPretre && <p className="aide">⛪ Le prêtre, mort, peut chuchoter au maire.</p>}
           {/* Rappels du débat : le Pantomime (qui comptera au vote) et la relique (qui peut parler). */}
           {partie.rappelsDuDebat().map((rappel, index) => <p key={index} className="aide">⚠️ {rappel}</p>)}
@@ -826,12 +845,12 @@ function EtapeDeJour({
               <button
                 className="bouton bouton-large"
                 disabled={attenteRestante > 0}
-                // Chez le meneur : pas de choix à faire (le maire, sinon un joueur au hasard), donc ni pause ni receveur à toucher.
-                onClick={() => braise.chezLeMeneur
+                // Chez l'oracle : pas de choix à faire (le maire, sinon un joueur au hasard), donc ni pause ni receveur à toucher.
+                onClick={() => braise.chezLOracle
                   ? agir(() => partie.passerLaBraise(undefined, ecouleRef.current))
                   : setPassage(ecouleRef.current)}
               >
-                🔥 Passer la braise ({braise.chezLeMeneur ? "meneur" : braise.detenteur!.nom}){attenteRestante > 0 ? ` · dans ${attenteRestante} s` : ""}
+                🔥 Passer la braise ({braise.chezLOracle ? "oracle" : braise.detenteur!.nom}){attenteRestante > 0 ? ` · dans ${attenteRestante} s` : ""}
               </button>
             )}
             {braise && passage !== null && (
@@ -845,8 +864,8 @@ function EtapeDeJour({
                     Donner la braise à {nomDuDesigne}
                   </button>
                 )}
-                <button className="bouton bouton-large" onClick={() => agir(() => partie.passerLaBraise("meneur", passage))}>
-                  La donner au meneur
+                <button className="bouton bouton-large" onClick={() => agir(() => partie.passerLaBraise("oracle", passage))}>
+                  La donner à l'oracle
                 </button>
                 <button className="bouton bouton-discret bouton-large" onClick={() => setPassage(null)}>Annuler</button>
               </>
@@ -1249,7 +1268,7 @@ function Journal({ partie }: { partie: Partie }) {
 }
 
 /* =====================================================================================
- *  7. Ce que le meneur doit montrer maintenant
+ *  7. Ce que l'oracle doit montrer maintenant
  * ===================================================================================== */
 
 /** Types d'entrée qui ouvrent un nouveau « moment » : ce qui suit leur appartient. */
@@ -1260,7 +1279,7 @@ const DEBUTS_DE_MOMENT = new Set(["action", "passe", "phase"]);
  * la carte vue par la Voyante, les rôles des amoureux pour Cupidon, la possession du Loup-démon…
  *
  * POURQUOI : ces infos n'étaient lisibles que dans le journal. Le journal étant replié au
- * téléphone, le meneur les aurait perdues ; elles s'affichent donc en tête du panneau, le temps
+ * téléphone, l'oracle les aurait perdues ; elles s'affichent donc en tête du panneau, le temps
  * de les montrer au joueur, et disparaissent dès l'action suivante.
  * FLUX : rien n'est stocké. Le composant relit le journal à chaque rendu (même principe que
  * partie.morts() pour le rapport de l'aube) : c'est un état DÉRIVÉ, jamais désynchronisé.

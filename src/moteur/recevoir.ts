@@ -1,4 +1,5 @@
 import type { Partie } from "./partie";
+import { gardeDuConquistador } from "./roles/conquistador";
 import type { Issue, Joueur, Meta, Reponses } from "./types";
 
 const PROFONDEUR_MAX = 5;
@@ -17,6 +18,11 @@ export function donnerTag(partie: Partie, joueur: Joueur, tag: string, meta: Met
   }
 
   const r = reponses(partie, joueur, tag, meta, profondeur);
+
+  // 0. Sous la garde d'un Conquistador (prise d'otage) : rien de nuisible ne l'atteint, pas même via son
+  //    propre rôle (la seconde vie de l'Ancien n'a pas à jouer). La règle est écrite dans conquistador.ts.
+  const garde = gardeDuConquistador(partie, joueur, tag, meta, r);
+  if (garde) return garde;
 
   // 1. Le rôle du joueur a-t-il son mot à dire ?
   const role = partie.roleDe(joueur);
@@ -111,7 +117,7 @@ export function donnerTag(partie: Partie, joueur: Joueur, tag: string, meta: Met
       // déclenché le chagrin de l'amoureux et le tir du Chasseur.
       if (meta.cause === "vote" && partie.aTag(joueur, "or")) {
         partie.retirerTag(joueur, "or", profondeur + 1);
-        return r.consommer("paie avec son or : nouveau vote");
+        return r.consommer("paie avec ses fèves de cacao : nouveau vote");
       }
 
       // Ignifuge (Loup salamandre) : sur le bûcher, il ressort indemne des flammes.

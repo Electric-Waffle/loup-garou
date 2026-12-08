@@ -13,7 +13,7 @@ import type { Role } from "../types";
  *   3. Toute autre mort (morsure, poison, chagrin…) : rien de spécial, il meurt.
  *
  * POURQUOI réutiliser "devient" : c'est déjà le chemin du Rat qui devient rat-garou. Le possédé
- * garde ses tags (amoureux, or…) et sa memoire, mais joue désormais la carte Loup-Garou.
+ * garde ses tags (amoureux, fèves de cacao…) et sa memoire, mais joue désormais la carte Loup-Garou.
  * POURQUOI reagir() et pas recevoir() : la mort doit d'abord avoir lieu normalement.
  */
 const loupDemon: Role = {
@@ -25,7 +25,7 @@ const loupDemon: Role = {
   explication: [
     "Un loup qui se réveille avec la meute et assiste au choix de la victime.",
     "S'il est éliminé par le vote du village, il possède un joueur du camp du village tiré au hasard : celui-ci devient Loup-Garou.",
-    "Le possédé garde ses liens (amoureux, or…) mais chasse désormais avec la meute. L'oracle le prévient discrètement.",
+    "Le possédé garde ses liens (amoureux, fèves de cacao…) mais chasse désormais avec la meute. L'oracle le prévient discrètement.",
     "Tué autrement (morsure, poison, chagrin…), il meurt simplement, sans possession."
   ],
   conseil: [

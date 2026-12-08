@@ -19,6 +19,7 @@
 
 import { useState } from "react";
 import { EVENEMENTS } from "../moteur/evenements";
+import { MODES_HYBRIDES } from "../moteur/hybrides";
 import { LISTE_RELIQUES } from "../moteur/reliques";
 import { LISTE_ROLES, ROLES } from "../moteur/roles";
 import type { Evenement, Relique } from "../moteur/types";
@@ -38,7 +39,7 @@ import { Visuel } from "./Visuel";
 /** Affiché dans les règles ET au-dessus du groupe Hybride des cartes : un seul texte à tenir à jour. */
 const TEXTE_HYBRIDES =
   "Une carte hybride existe en deux versions, une du village et une des loups. Le joueur décide lui-même s'il est bon ou mauvais : " +
-  "le Prêtre et le Beau Parleur la première nuit, le Rat quand les loups le mordent. Une même carte peut donc être de deux camps différents.";
+  "le Prêtre, le Beau Parleur et la Fée la première nuit, le Rat quand les loups le mordent. Une même carte peut donc être de deux camps différents.";
 
 const ROLES_DES_CAS =[...new Set(CAS_PARTICULIERS.flatMap(cas => cas.roles))]
   .sort((a, b) => ROLES[a].titre.localeCompare(ROLES[b].titre));
@@ -248,8 +249,16 @@ function Regles() {
       <p>{TEXTE_HYBRIDES}</p>
       <p>
         Le camp choisi n'est jamais révélé : à la mort d'un Prêtre, on annonce « Prêtre », pas « pur » ou « impur ».
-        Même chose pour le Beau Parleur et le Rat.
+        Même chose pour le Beau Parleur, la Fée et le Rat.
       </p>
+      <h3>Les hybrides des loups (option)</h3>
+      <p>
+        Une carte hybride passée chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) compte comme un loup,
+        mais ce n'est pas un vrai loup. Une liste dans <em>Préparer</em> choisit comment elle vit avec la meute :
+      </p>
+      <ul>
+        {MODES_HYBRIDES.map(mode => <li key={mode.mode}><strong>{mode.titre}</strong> : {mode.description}</li>)}
+      </ul>
       <h3>Les cartes partagées</h3>
       <p>
         La Pleureuse, le Fêtard, le Marchand et le Bâtisseur partagent la même carte. À la mort de l'un d'eux, le village

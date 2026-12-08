@@ -28,7 +28,7 @@ const loupVampire: Role = {
   explication: [
     "Un loup qui se réveille avec la meute et assiste au choix de la victime.",
     "Il est invulnérable : poison, tir du Chasseur, chagrin d'amoureux, peste… rien ne le tue.",
-    "Seul le vote du village peut l'éliminer. S'il a hérité de l'or du Marchand, il peut même racheter ce vote.",
+    "Seul le vote du village peut l'éliminer. S'il a hérité des fèves de cacao du Marchand, il peut même racheter ce vote.",
     "Amoureux, il survit à la mort de son partenaire ; mais s'il est voté, son partenaire meurt de chagrin."
   ],
   conseil: [

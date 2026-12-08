@@ -5,7 +5,7 @@ import type { Role } from "../types";
  * Parleur qui choisit de le devenir la nuit 1 (tag "devient", sa mémoire le suit).
  *
  * Déroulé :
- *   1. Il se réveille et vote avec la meute (rejoint: ["loup"]) ; il compte comme un loup.
+ *   1. Il compte comme un loup. La nuit, avec la meute ou non : option « Hybrides » (hybrides.ts).
  *   2. Deux vies face aux loups (un Loup barbare peut le mordre) : sa première mort par morsure
  *      devient "vie_perdue".
  *   3. S'il est maire : avantVote() suspend chaque vote. L'oracle lui montre en secret la carte
@@ -25,7 +25,7 @@ const fauxParleur: Role = {
   description: "Un orateur à la langue de serpent, au service de la meute. Il vote avec les loups et survit à leur première attaque. Maire, il voit la carte de chaque accusé avant sa mort et peut, une fois par partie, relancer le vote.",
   explication: [
     "Un Beau Parleur au service des loups : distribué directement, ou atteint par un Beau Parleur qui a choisi la meute.",
-    "Il se réveille avec les loups et assiste au choix de la victime.",
+    "Avec la meute, il suit l'option « Hybrides » de la préparation : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
     "Il a deux vies face aux loups, comme le Beau Parleur.",
     "Maire, il voit en secret la carte de chaque accusé avant sa mort, et peut relancer le vote une fois par partie : de quoi sauver un loup.",
     "Son pouvoir de maire ne compte que s'il a été élu grâce à son éloquence, sans avoir révélé sa carte. S'il s'est fait élire en laissant entendre qu'il était Beau Parleur ou Faux Parleur, il n'a pas de pouvoir : c'est l'oracle qui en juge.",
@@ -37,8 +37,6 @@ const fauxParleur: Role = {
     "Les armes du Beau Parleur, au service de la meute. Ne révélez jamais votre rôle : sinon, l'oracle ne vous montrera pas les cartes.",
     "Maire, gardez votre unique relance pour sauver un loup du bûcher, et justifiez-la devant le village : il faut qu'il vous croie juste… alors que vous ne l'êtes pas."
   ],
-  rejoint: ["loup"],
-
   init: () => ({ relanceUtilisee: false }),
 
   recevoir(tag, meta, r, partie, moi) {

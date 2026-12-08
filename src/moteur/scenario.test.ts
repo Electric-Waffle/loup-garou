@@ -360,12 +360,12 @@ test("Arlequin : un joueur lié ne vise que lui-même et son partenaire, sauf en
 });
 
 test("Cartes fantômes : appelées avec seulement « Passer », et seulement si l'option est active", () => {
-  const actifs = [...ROLES_DE_LA_TABLE, "arlequin", "fee"];
+  const actifs = [...ROLES_DE_LA_TABLE, "arlequin", "pleureuse"];
   const sansOption = new Partie(TABLE, { cartesActives: actifs });
   assert.ok(!sansOption.file.includes("arlequin"));
 
   const p = new Partie(TABLE, { cartesActives: actifs, cartesFantomes: true });
-  assert.ok(!p.file.includes("fee")); // la Fée n'agit qu'à partir de la nuit 2
+  assert.ok(!p.file.includes("pleureuse")); // la Pleureuse n'agit qu'à partir de la nuit 2
   const fantome = p.decisionCourante();
   assert.equal(fantome?.alias, "arlequin");
   assert.deepEqual(fantome?.porteurs, []);
@@ -539,7 +539,7 @@ test("Prêtre : la nuit 1 seulement ; impur, il devient un Prêtre impur, du cam
   p.jouer({ id: "impur", cibles: [] });
   assert.equal(p.joueur("j1").role, "pretre-impur");
   assert.equal(p.roleDe(p.joueur("j1")).camp, "loups");
-  assert.deepEqual(p.porteursDe("loup").map(j => j.id), ["j0"]); // la meute ne le connaît pas
+  assert.deepEqual(p.porteursDe("loup").map(j => j.id), ["j0", "j1"]); // hybrides « éveillés » par défaut : la meute le connaît
   assert.deepEqual([1, 2, 3].filter(tour => peutAgir(ROLES.pretre, tour)), [1]);
 });
 
@@ -551,9 +551,14 @@ test("Prêtre impur : il compte comme un loup, et le village doit l'éliminer au
   const village = partieAvec(["loup", "pretre", "villageois", "villageois", "villageois"]);
   village.jouer({ id: "impur", cibles: [] });
   donnerTag(village, village.joueur("j0"), "mort", { cause: "vote" });
-  assert.equal(verifierVictoire(village), undefined);           // le prêtre impur vit encore
-  donnerTag(village, village.joueur("j1"), "mort", { cause: "vote" });
-  assert.equal(verifierVictoire(village), "Le village");
+  assert.equal(verifierVictoire(village), "Le village", "sans vrai loup, le prêtre impur ne compte plus");
+
+  const freres = partieAvec(["loup", "pretre", "villageois", "villageois", "villageois"], { hybrides: "freres" });
+  freres.jouer({ id: "impur", cibles: [] });
+  donnerTag(freres, freres.joueur("j0"), "mort", { cause: "vote" });
+  assert.equal(verifierVictoire(freres), undefined, "frère de meute : il compte comme un vrai loup");
+  donnerTag(freres, freres.joueur("j1"), "mort", { cause: "vote" });
+  assert.equal(verifierVictoire(freres), "Le village");
 });
 
 test("Prêtre pur (ou sans choix) : il reste un Prêtre du village", () => {
@@ -576,10 +581,63 @@ test("Prêtre impur et Fou vivant : le Fou gagne seul", () => {
 });
 
 test("Prêtre impur, Faux Parleur, Rat-garou : distribuables seuls, sans leur carte du village", () => {
-  const p = partieAvec(["pretre-impur", "faux-parleur", "rat-garou", "villageois", "villageois", "villageois"]);
-  assert.deepEqual(p.porteursDe("loup").map(j => j.id), ["j1", "j2"]); // le prêtre impur ne se réveille pas
-  donnerTag(p, p.joueur("j1"), "mort", { cause: "mordu" });            // le Faux Parleur a deux vies
-  assert.equal(p.joueur("j1").vivant, true);
+  const p = partieAvec(["loup", "pretre-impur", "faux-parleur", "rat-garou", "villageois", "villageois", "villageois"]);
+  donnerTag(p, p.joueur("j2"), "mort", { cause: "mordu" });            // le Faux Parleur a deux vies
+  assert.equal(p.joueur("j2").vivant, true);
+});
+
+/* ---------- Option « Hybrides » ---------- */
+
+const TABLE_HYBRIDES = ["loup", "pretre-impur", "faux-parleur", "rat-garou", "alux", "villageois", "villageois", "villageois"];
+
+test("Hybrides : masqués, ils ne se réveillent pas ; sinon, toute la meute les voit, et seuls les éveillés n'ont pas voix", () => {
+  const masques = partieAvec(TABLE_HYBRIDES, { hybrides: "masques" });
+  assert.deepEqual(masques.porteursDe("loup").map(j => j.id), ["j0"]);
+
+  for (const mode of ["eveilles", "cannibales", "freres"] as const) {
+    const p = partieAvec(TABLE_HYBRIDES, { hybrides: mode });
+    assert.deepEqual(p.porteursDe("loup").map(j => j.id), ["j0", "j1", "j2", "j3", "j4"], mode);
+  }
+  const eveilles = partieAvec(TABLE_HYBRIDES, { hybrides: "eveilles" });
+  jouerJusqua(eveilles, "loup");
+  assert.ok((eveilles.decisionCourante()!.decision.message ?? "").includes("J1, J2, J3, J4 se réveillent avec la meute mais ne votent pas"));
+  const cannibales = partieAvec(TABLE_HYBRIDES, { hybrides: "cannibales" });
+  jouerJusqua(cannibales, "loup");
+  assert.ok(!(cannibales.decisionCourante()!.decision.message ?? "").includes("ne vote"), "les cannibales votent");
+});
+
+test("Hybrides : sans vrai loup, ils meurent à l'aube et ne comptent plus ; frères de meute, ils survivent et chassent", () => {
+  const p = partieAvec([...TABLE_HYBRIDES, "aberration"]); // l'Aberration empêche la victoire immédiate
+  donnerTag(p, p.joueur("j0"), "mort", { cause: "poison" });
+  aube(p);
+  assert.deepEqual([1, 2, 3, 4].map(i => p.joueur(`j${i}`).vivant), [false, false, false, false]);
+  assert.equal(p.journal.find(e => e.type === "recu" && e.tag === "mort" && e.joueur === "j3")?.cause, "isole");
+
+  const seul = partieAvec(["loup", "rat-garou", "villageois"]);
+  donnerTag(seul, seul.joueur("j0"), "mort", { cause: "vote" });
+  assert.equal(verifierVictoire(seul), "Le village", "sans vrai loup, le Rat-garou ne fait plus gagner personne");
+
+  const freres = partieAvec(["loup", "rat-garou", "villageois", "villageois"], { hybrides: "freres" });
+  donnerTag(freres, freres.joueur("j0"), "mort", { cause: "poison" });
+  aube(freres);
+  assert.equal(freres.joueur("j1").vivant, true);
+  assert.deepEqual(freres.porteursDe("loup").map(j => j.id), ["j1"], "il chasse seul");
+  donnerTag(freres, freres.joueur("j2"), "mort", { cause: "vote" });
+  assert.equal(verifierVictoire(freres), "Les loups-garous", "1 frère de meute contre 1 : les loups gagnent");
+});
+
+test("Fée : la nuit 1, elle choisit en secret de rester Fée ou de devenir Alux, du camp des loups", () => {
+  const p = partieAvec(["loup", "fee", "villageois", "villageois", "villageois"]);
+  jouerJusqua(p, "fee");
+  assert.deepEqual(p.decisionCourante()?.decision.choix.map(c => c.id), ["rester", "devenir"]);
+  p.jouer({ id: "devenir", cibles: [] });
+  assert.equal(p.joueur("j1").role, "alux");
+  assert.equal(p.roleDe(p.joueur("j1")).camp, "loups");
+
+  allerALaNuit(p, 2);
+  jouerJusqua(p, "alux");
+  p.jouer({ id: "enchanter", cibles: ["j2"] });
+  assert.ok(p.aTag(p.joueur("j2"), "enchante"));
 });
 
 /* ---------- Loup amoureux, Loup succube, victoire des amoureux ---------- */
@@ -993,16 +1051,85 @@ test("Conquistador : une seule balle, qui tue même un joueur protégé", () => 
   assert.deepEqual(p.decisionCourante()?.decision.choix, []); // plus de balle
 });
 
-test("Conquistador : la victime avait de l'or, il récupère sa balle et l'or", () => {
+test("Conquistador : la victime avait des fèves de cacao, il les récupère, mais pas sa balle", () => {
   const p = partieAvec(["loup", "conquistador", "marchand", "villageois", "villageois", "villageois"]);
   jouerJusqua(p, "conquistador");
   p.jouer({ id: "tirer", cibles: ["j2"] });
   assert.equal(p.joueur("j2").vivant, false);
-  assert.ok(p.aTag(p.joueur("j1"), "or"));
+  assert.ok(p.aTag(p.joueur("j1"), "or"), "les fèves passent à son tueur, comme pour tout le monde");
 
   allerALaNuit(p, 2);
   jouerJusqua(p, "conquistador");
-  assert.equal(p.decisionCourante()?.decision.choix[0]?.id, "tirer");
+  assert.deepEqual(p.decisionCourante()?.decision.choix, [], "la balle ne revient plus");
+});
+
+const TABLE_CONQUISTADOR = ["loup", "conquistador", "villageois", "villageois", "villageois", "villageois"];
+
+/** Le premier jour, `maire` élu, jusqu'à l'écran du vote. */
+function voteDuPremierJour(roles: string[], maire: string): Partie {
+  const p = partieAvec(roles);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire(maire);
+  p.ouvrirEvenement("soleil");
+  p.appliquerEvenement();
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  return p;
+}
+
+/** La nuit suivante, les loups mordent `cible`. */
+function loupsMordent(p: Partie, cible: string) {
+  p.nuitSuivante();
+  jouerJusqua(p, "loup");
+  p.jouer({ id: "devorer", cibles: [cible] });
+}
+
+test("Conquistador voté avec sa balle : il prend le maire en otage, et personne ne peut plus les voter", () => {
+  const p = voteDuPremierJour(TABLE_CONQUISTADOR, "j2");
+  p.voter("j1");
+  assert.equal(p.joueur("j1").vivant, true, "il ne meurt pas");
+  assert.deepEqual(p.joueursAvecTag("garde").map(j => j.id), ["j1", "j2"]);
+  assert.ok(p.aTag(p.joueur("j2"), "otage"));
+  assert.ok(infosDe(p).some(t => t.includes("prend J2, le maire, en otage")));
+  assert.throws(() => p.voter("j2"), /garde du conquistador/);
+  // Rien ne les atteint, même ce qui ne vient pas d'une carte (chagrin, poison d'un événement…).
+  donnerTag(p, p.joueur("j2"), "mort", { cause: "chagrin", source: "j5" });
+  assert.equal(p.joueur("j2").vivant, true);
+  assert.equal(p.joueur("j1").memoire.balle, true, "ce n'est pas une carte : il ne tire pas");
+});
+
+test("Conquistador otage : la première carte qui attaque fait tonner le bâton de foudre, puis il est emprisonné", () => {
+  const p = voteDuPremierJour(TABLE_CONQUISTADOR, "j2");
+  p.voter("j1");
+  loupsMordent(p, "j2");
+  assert.ok(!p.aTag(p.joueur("j2"), "mordu"), "la morsure échoue");
+  assert.equal(p.joueur("j1").memoire.balle, false, "la balle est partie");
+  assert.deepEqual(p.joueursAvecTag("tonnerre").map(j => j.id), ["j1", "j2"]);
+  assert.ok(p.infos.some(i => i.pour === "j1" && i.texte.includes("bâton de foudre")), "l'oracle l'annonce tout de suite");
+  assert.ok(!p.ciblesPossibles("un_joueur").some(j => ["j1", "j2"].includes(j.id)), "intouchables jusqu'à l'aube");
+
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  assert.equal(p.joueur("j2").vivant, true);
+  assert.deepEqual(p.joueursAvecTag("garde"), [], "la garde est terminée");
+  assert.deepEqual(p.joueursAvecTag("prisonnier").map(j => j.id), ["j1"]);
+  assert.ok(p.aTag(p.joueur("j2"), "maire"), "l'otage libéré reste maire");
+  assert.ok(p.rappelsDuVote().some(r => r.includes("J1 est en prison")));
+});
+
+test("Conquistador maire voté : il s'enferme seul dans son palais, puis, emprisonné, perd son écharpe", () => {
+  const p = voteDuPremierJour(TABLE_CONQUISTADOR, "j1");
+  p.voter("j1");
+  assert.deepEqual(p.joueursAvecTag("garde").map(j => j.id), ["j1"]);
+  assert.deepEqual(p.joueursAvecTag("otage"), []);
+  loupsMordent(p, "j1");
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.ok(p.aTag(p.joueur("j1"), "prisonnier"));
+  assert.equal(p.aBesoinDUnMaire(), true, "le village élira un nouveau maire");
 });
 
 /* ---------- Sourcier ---------- */
@@ -2218,6 +2345,7 @@ test("Roulotte : la balle tombe sur la couleur choisie, le maire reste en vie", 
   const p = jourSurLEvenement("roulotte", () => BALLE.noir);
   assert.equal(p.decisionCourante()?.moi?.id, "j1");
   p.jouer({ id: "noir", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.joueur("j1").vivant, true);
   assert.equal(p.evenementApplique, true);
   assert.ok(infosDe(p).some(t => t.includes("a vu juste")));
@@ -2226,15 +2354,34 @@ test("Roulotte : la balle tombe sur la couleur choisie, le maire reste en vie", 
 test("Roulotte : la balle tombe ailleurs, le maire meurt de la roulotte", () => {
   const p = jourSurLEvenement("roulotte", () => BALLE.rouge);
   p.jouer({ id: "noir", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.joueur("j1").vivant, false);
   assert.equal(p.journal.find(e => e.type === "recu" && e.tag === "mort" && e.joueur === "j1")?.cause, "roulotte");
   assert.ok(infosDe(p).some(t => t.includes("est éliminé")));
+});
+
+test("Roulotte : l'oracle peut relancer autant qu'il veut, rien ne s'applique avant « accepter »", () => {
+  // La 1re balle tombe sur le rouge (perdu), la relance sur le noir (gagné).
+  let balle = BALLE.rouge;
+  const p = jourSurLEvenement("roulotte", () => balle);
+  p.jouer({ id: "noir", cibles: [] });
+  assert.equal((p.etatDuJour.roulotte as any).tombee, "rouge");
+  assert.equal(p.joueur("j1").vivant, true, "perdu, mais pas encore accepté");
+  assert.deepEqual(p.decisionCourante()?.decision.choix.map(c => c.id), ["accepter", "relancer"]);
+  balle = BALLE.noir;
+  p.jouer({ id: "relancer", cibles: [] });
+  assert.equal((p.etatDuJour.roulotte as any).tombee, "noir");
+  assert.equal((p.etatDuJour.roulotte as any).lancers, 2);
+  p.jouer({ id: "accepter", cibles: [] });
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.equal(p.evenementApplique, true);
 });
 
 test("Roulotte : vert gagné, le maire apprend la distance au non-villageois le plus proche", () => {
   // Le maire j1 est voisin du loup j0 : 1 place.
   const p = jourSurLEvenement("roulotte", () => BALLE.vert);
   p.jouer({ id: "vert", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.joueur("j1").vivant, true);
   const balle = p.etatDuJour.roulotte as any;
   assert.ok(balle.notesOracle.some((n: string) => n.includes("à 1 place de lui")), balle.notesOracle.join(" "));
@@ -2249,6 +2396,7 @@ test("Roulotte : un maire protégé de la mort survit, et l'annonce ne ment pas"
   const p = jourSurLEvenement("roulotte", () => BALLE.rouge);
   donnerTag(p, p.joueur("j1"), "invulnerable");
   p.jouer({ id: "noir", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.joueur("j1").vivant, true);
   assert.ok(infosDe(p).some(t => t.includes("réchappe")), infosDe(p).join(" | "));
 });
@@ -2267,6 +2415,7 @@ test("Roulotte maléfique gagnée : le loup mort enchante un joueur, rien d'autr
   const p = jourSurLEvenement("roulotte-malefique", () => BALLE.rouge, ["loup", "loup", "villageois", "villageois", "villageois"],
     q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
   p.jouer({ id: "rouge", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.evenementApplique, false, "il reste à désigner l'enchanté");
   assert.throws(() => p.autreEvenement(), /commencé/);
   const suite = p.decisionCourante()!;
@@ -2283,6 +2432,7 @@ test("Roulotte maléfique ratée : la nuit suivante, les loups ne peuvent que ma
   const p = jourSurLEvenement("roulotte-malefique", () => BALLE.rouge, ["loup", "loup", "loup-hypnotiseur", "villageois", "villageois", "villageois"],
     q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
   p.jouer({ id: "noir", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   assert.equal(p.evenementApplique, true, "perdu : plus rien à décider");
   p.nuitSuivante();
   assert.equal(p.loupsBrides(), true);
@@ -2305,6 +2455,7 @@ function vertGagne(): Partie {
   const p = jourSurLEvenement("roulotte-malefique", () => BALLE.vert, ["loup", "loup", "villageois", "villageois", "villageois"],
     q => donnerTag(q, q.joueur("j0"), "mort", { cause: "poison" }));
   p.jouer({ id: "vert", cibles: [] });
+  p.jouer({ id: "accepter", cibles: [] });
   p.jouer({ id: "enchanter", cibles: ["j3"] });
   assert.equal(p.evenementApplique, false, "il reste le vote à passer");
   assert.deepEqual(p.decisionCourante()!.decision.choix.map(c => c.id), ["oui", "non"]);
@@ -2433,7 +2584,7 @@ function debatAvecEvenement(alias: string, roles = SIMPLE): Partie {
   return p;
 }
 
-test("Jeux de la mort : « Passer au vote » lance le jeu, chaque joueur à son tour, le meneur en dernier", () => {
+test("Jeux de la mort : « Passer au vote » lance le jeu, chaque joueur à son tour, l'oracle en dernier", () => {
   const p = debatAvecEvenement("jeux-de-la-mort");
   assert.equal(p.evenement?.remplaceLeVote?.bouton, "Lancer les jeux de la mort");
   p.ouvrirVote();
@@ -2448,14 +2599,14 @@ test("Jeux de la mort : « Passer au vote » lance le jeu, chaque joueur à son 
     assert.deepEqual(d.porteurs.map(j => j.id), d.moi ? [d.moi.id] : [], "le siège du joueur est en surbrillance");
     p.jouer({ id: "1", cibles: [] });
   }
-  assert.deepEqual(vus, ["j0", "j1", "j2", "j3", "j4", undefined, "j0"], "le meneur joue après le dernier joueur");
+  assert.deepEqual(vus, ["j0", "j1", "j2", "j3", "j4", undefined, "j0"], "l'oracle joue après le dernier joueur");
   assert.equal(p.journal.some(e => e.source === "jeux-de-la-mort" && e.type === "action"), false, "les choix ne sont pas journalisés");
 });
 
 test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, et rien d'autre ne change", () => {
   const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "fou", "skinwalker", "villageois"]);
   p.ouvrirVote();
-  // 6 joueurs + le meneur = 7 tours par cycle. 17 tours de 3 = 51 : le 17e tour (index 16 mod 7 = 2) perd.
+  // 6 joueurs + l'oracle = 7 tours par cycle. 17 tours de 3 = 51 : le 17e tour (index 16 mod 7 = 2) perd.
   let tours = 0;
   while (p.phase === "vote") { p.jouer({ id: "3", cibles: [] }); tours++; }
   assert.equal(tours, 17);
@@ -2469,12 +2620,12 @@ test("Jeux de la mort : celui qui fait tomber le compteur à 0 meurt du vote, et
   assert.equal(p.etatEvenements.apocalypse, undefined);
 });
 
-test("Jeux de la mort : si le meneur retire le dernier nombre, personne n'est éliminé, mais c'est l'apocalypse", () => {
+test("Jeux de la mort : si l'oracle retire le dernier nombre, personne n'est éliminé, mais c'est l'apocalypse", () => {
   const p = debatAvecEvenement("jeux-de-la-mort", ["loup", "voyante", "villageois", "villageois", "villageois"]);
   p.ouvrirVote();
-  // 5 joueurs + le meneur = 6 tours par cycle : 17 tours (15 fois 3 et 2 fois 1 = 47), le 18e est le meneur.
+  // 5 joueurs + l'oracle = 6 tours par cycle : 17 tours (15 fois 3 et 2 fois 1 = 47), le 18e est l'oracle.
   for (let i = 1; i <= 17; i++) p.jouer({ id: i <= 15 ? "3" : "1", cibles: [] });
-  assert.equal(p.decisionCourante()?.moi, undefined, "c'est au meneur");
+  assert.equal(p.decisionCourante()?.moi, undefined, "c'est à l'oracle");
   p.jouer({ id: "3", cibles: [] });
   assert.equal(p.phase, "resultat_vote");
   assert.equal(p.vivants().length, 5, "personne ne meurt");
@@ -2512,7 +2663,7 @@ test("Braise sacrée : un porteur au hasard, débat de 5 minutes, seuils secrets
   assert.ok(p.aTag(p.joueur("j0"), "braise"));
   assert.equal(p.braise()!.detenteur!.id, "j0");
   assert.equal(p.braise()!.depuis, 0);
-  assert.deepEqual(Object.keys(p.braise()!).sort(), ["chezLeMeneur", "depuis", "detenteur"], "ni le nombre de passages ni le temps ne sortent du moteur");
+  assert.deepEqual(Object.keys(p.braise()!).sort(), ["chezLOracle", "depuis", "detenteur"], "ni le nombre de passages ni le temps ne sortent du moteur");
 });
 
 test("Braise sacrée : elle explose au passage prévu entre les mains de celui qui la passe, et le vote saute", () => {
@@ -2582,32 +2733,32 @@ test("Braise sacrée : on ne la passe pas à soi-même, ni à un mort, ni hors d
   assert.throws(() => p.passerLaBraise("j1", 10), /débat/);
 });
 
-test("Braise sacrée : n'importe qui peut la passer au meneur, qui ne la repasse qu'au maire", () => {
+test("Braise sacrée : n'importe qui peut la passer à l'oracle, qui ne la repasse qu'au maire", () => {
   const p = debatAvecEvenement("patate-chaude"); // j0 la tient, le maire est j1
-  p.passerLaBraise("meneur", 10);
-  assert.equal(p.braise()!.chezLeMeneur, true);
+  p.passerLaBraise("oracle", 10);
+  assert.equal(p.braise()!.chezLOracle, true);
   assert.equal(p.braise()!.detenteur, undefined);
   assert.equal(p.aTag(p.joueur("j0"), "braise"), false, "le tag a quitté le joueur");
-  p.passerLaBraise(undefined, 20); // le meneur la passe : au maire
+  p.passerLaBraise(undefined, 20); // l'oracle la passe : au maire
   assert.equal(p.braise()!.detenteur!.id, "j1");
   assert.ok(p.aTag(p.joueur("j1"), "braise"));
 });
 
-test("Braise sacrée : sans maire, le meneur la passe à un joueur vivant au hasard", () => {
+test("Braise sacrée : sans maire, l'oracle la passe à un joueur vivant au hasard", () => {
   const p = debatAvecEvenement("patate-chaude");
-  p.passerLaBraise("meneur", 10);
+  p.passerLaBraise("oracle", 10);
   donnerTag(p, p.joueur("j1"), "mort", { cause: "poison" }); // le maire meurt
   p.passerLaBraise(undefined, 20);
   assert.equal(p.braise()!.detenteur!.id, "j0", "hasard figé à 0 : le premier vivant");
 });
 
-test("Braise sacrée : si elle explose chez le meneur, il « meurt » : personne n'est éliminé, mais c'est l'apocalypse", () => {
+test("Braise sacrée : si elle explose chez l'oracle, il « meurt » : personne n'est éliminé, mais c'est l'apocalypse", () => {
   const p = debatAvecEvenement("patate-chaude", ["loup", "voyante", "villageois", "villageois", "villageois"]);
-  p.passerLaBraise("meneur", 10);
+  p.passerLaBraise("oracle", 10);
   p.exploserLaBraise(180);
   assert.equal(p.phase, "resultat_vote");
   assert.equal(p.vivants().length, 5);
-  assert.ok(infosDe(p).some(t => t.includes("entre les mains du meneur")));
+  assert.ok(infosDe(p).some(t => t.includes("entre les mains de l'oracle")));
   p.nuitSuivante();
   assert.equal(p.joueur("j1").role, "villageois");
   assert.deepEqual(p.file, ["loup"]);
@@ -2620,4 +2771,79 @@ test("Braise sacrée : un joueur qui meurt de la braise ne déclenche pas l'apoc
   p.nuitSuivante();
   assert.equal(p.joueur("j1").role, "voyante");
   assert.equal(p.etatEvenements.apocalypse, undefined);
+});
+
+/* ---------- Balance de Pachacámac, Khipu maudit, Coupe de kakaw ---------- */
+
+/** Le jour de la Balance de Pachacámac : on vote `elimine`, puis on fait tomber la nuit. Renvoie les choix vus par carte. */
+function nuitApresLaBalance(roles: string[], elimine: string): { p: Partie; vues: Record<string, number> } {
+  const p = jourAvecEvenement(roles, "esprit-de-la-justice");
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  p.voter(elimine);
+  p.nuitSuivante();
+  const vues: Record<string, number> = {};
+  while (p.decisionCourante()) {
+    const d = p.decisionCourante()!;
+    vues[d.alias] = d.decision.choix.length;
+    p.passer();
+  }
+  return { p, vues };
+}
+
+const TABLE_BALANCE = ["loup", "villageois", "loup", "voyante", "villageois", "villageois"];
+
+test("Balance de Pachacámac : un loup éliminé, les loups ne font rien la nuit suivante, pas même manger", () => {
+  const { p, vues } = nuitApresLaBalance(TABLE_BALANCE, "j0");
+  assert.equal(vues["loup"], 0, "la meute ne mange pas");
+  assert.ok(vues["voyante"] > 0, "le village agit");
+  assert.ok(infosDe(p).some(t => t.includes("un loup est tombé")));
+});
+
+test("Balance de Pachacámac : un villageois éliminé, les villageois ne font rien ; un hybride compte comme villageois", () => {
+  const { vues } = nuitApresLaBalance(TABLE_BALANCE, "j4");
+  assert.equal(vues["voyante"], 0, "la Voyante ne fait rien");
+  assert.ok(vues["loup"] > 0, "les loups mangent");
+  const hybride = nuitApresLaBalance(["loup", "villageois", "loup", "voyante", "rat-garou", "villageois"], "j4");
+  assert.equal(hybride.vues["voyante"], 0, "un Rat-garou voté ne trahit pas son camp : c'est le village qui est puni");
+});
+
+test("Khipu maudit : entre 2 et 3,5 nombres par vivant ; une erreur de récitation, pas de vote", () => {
+  const p = jourAvecEvenement(SIMPLE, "demon-des-nombres");
+  const nombres: number[] = p.etatDuJour.khipu;
+  assert.ok(nombres.length >= 10 && nombres.length <= 17, `5 vivants : de 10 à 17 nombres (${nombres.length})`);
+  assert.ok(nombres.every(n => Number.isInteger(n) && n >= 0 && n <= 99));
+  assert.ok(p.infosPubliques(["evenement"])[0].includes(nombres.join(" · ")), "l'oracle lit la liste avant le débat");
+
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  assert.equal(p.decisionCourante()?.alias, "khipu");
+  p.jouer({ id: "faux", cibles: [] });
+  assert.equal(p.phase, "resultat_vote");
+  assert.equal(p.morts().length, 0, "personne n'est éliminé");
+});
+
+test("Khipu maudit : récité dans l'ordre, le vote a lieu", () => {
+  const p = jourAvecEvenement(SIMPLE, "demon-des-nombres");
+  p.ouvrirDebat();
+  p.ouvrirVote();
+  p.jouer({ id: "juste", cibles: [] });
+  assert.equal(p.phase, "vote");
+  assert.equal(p.decisionCourante(), undefined, "plus rien à décider : l'écran du vote s'affiche");
+  p.voter("j3");
+  assert.equal(p.joueur("j3").vivant, false);
+});
+
+test("Coupe de kakaw : le maire et la personne qu'il désigne deviennent amoureux, devant tout le village", () => {
+  const p = partieAvec(SIMPLE);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire("j1");
+  p.ouvrirEvenement("coupe-de-chocolat");
+  p.jouer({ id: "offrir", cibles: ["j3"] });
+  assert.deepEqual(p.joueursAvecTag("amoureux").map(j => j.id), ["j1", "j3"]);
+  assert.ok(infosDe(p).some(t => t.includes("J1 et J3 partagent la coupe")));
+  donnerTag(p, p.joueur("j3"), "mort", { cause: "poison" });
+  assert.equal(p.joueur("j1").vivant, false, "le maire meurt de chagrin");
 });

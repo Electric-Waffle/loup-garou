@@ -25,7 +25,7 @@ const graalDeSang: Relique = {
   explication: [
     "La première fois que les loups tuent vraiment un joueur, il ne meurt pas : il boit à la coupe de Camazotz, devient un Loup-Garou ordinaire et rejoint la meute.",
     "Une morsure bloquée (Salvateur, Fêtard), soignée (Sorcière) ou absorbée (seconde vie de l'Ancien) ne compte pas : la relique attend une vraie victime.",
-    "Le converti garde ses liens (amoureux, or…) mais perd son pouvoir de départ. Il est prévenu en secret ; pour le village, personne n'est mort cette nuit-là.",
+    "Le converti garde ses liens (amoureux, fèves de cacao…) mais perd son pouvoir de départ. Il est prévenu en secret ; pour le village, personne n'est mort cette nuit-là.",
     "Une seule fois par partie. Sans effet sur un joueur qui est déjà du camp des loups."
   ],
 

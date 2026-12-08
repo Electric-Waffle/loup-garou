@@ -32,7 +32,7 @@ const loupSalamandre: Role = {
     "Chaque nuit (rang 108), il rend un joueur ignifuge, lui-même compris, jamais le même deux nuits de suite.",
     "Si le village élimine ce joueur le lendemain, il entre dans les flammes et en ressort indemne : le village apprend qu'un loup l'a protégé.",
     "Le doute est total : est-il protégé parce qu'il est loup, ou pour le faire croire ?",
-    "Un joueur qui a de l'or le dépense d'abord : la salamandre n'agit qu'au vote final. Ce jour-là compte comme « personne n'est éliminé » (le Jugement d'Inti tue alors le maire)."
+    "Un joueur qui a des fèves de cacao les dépense d'abord : la salamandre n'agit qu'au vote final. Ce jour-là compte comme « personne n'est éliminé » (le Jugement d'Inti tue alors le maire)."
   ],
   conseil: [
     "Vous avez LE rôle qui peut retourner l'esprit de toute la table. Ne protégez pas que des loups : le village comprendrait que tous les protégés sont des loups, et trouverait un autre moyen de s'en débarrasser.",

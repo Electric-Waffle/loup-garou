@@ -2,9 +2,9 @@ import type { Partie } from "./partie";
 
 /**
  * Renvoie le camp vainqueur, ou undefined si la partie continue.
- * On compte les vivants par camp (Role.camp). Les cartes hybrides n'ont pas de cas particulier :
- * un Prêtre pur devenu Prêtre impur, ou un Beau Parleur devenu Faux Parleur, a changé de
- * CARTE (tag "devient"), donc de camp.
+ * On compte les vivants par camp (Role.camp). Un Prêtre pur devenu Prêtre impur, ou un Beau Parleur
+ * devenu Faux Parleur, a changé de CARTE (tag "devient"), donc de camp. Seule exception : sans vrai loup
+ * vivant, les hybrides des loups ne comptent plus (option « Hybrides », voir hybrides.ts).
  */
 export function verifierVictoire(partie: Partie): string | undefined {
   const vivants = partie.vivants();
@@ -19,7 +19,11 @@ export function verifierVictoire(partie: Partie): string | undefined {
     return autres.every(j => partie.aTag(j, "horrifie")) ? "L'aberration" : undefined;
   }
 
-  const nbLoups = vivants.filter(j => partie.roleDe(j).camp === "loups").length;
+  // Sans vrai loup vivant, les hybrides passés chez les loups ne comptent plus : ils mourront à l'aube
+  // (aube.ts). Sauf les « frères de meute », qui chassent comme de vrais loups (hybrides.ts).
+  // POURQUOI ici aussi : la victoire est vérifiée juste après le vote, AVANT l'aube qui les tuerait.
+  const meuteSansLoup = partie.modeHybrides !== "freres" && partie.vraisLoupsVivants().length === 0;
+  const nbLoups = meuteSansLoup ? 0 : vivants.filter(j => partie.roleDe(j).camp === "loups").length;
 
   // Skinwalker vivant : la victoire du village lui revient, à lui seul (comme le Fou pour les loups).
   // POURQUOI garder la raison : sans elle, « Le skinwalker » avec un loup encore vivant ressemble à
@@ -36,12 +40,6 @@ export function verifierVictoire(partie: Partie): string | undefined {
   const nbAmoureux = vivants.filter(j => partie.aTag(j, "amoureux")).length;
   if (nbAmoureux > vivants.length - nbAmoureux) return "Les amoureux";
 
-  // Cas particulier : un rat-garou face à un seul joueur hors du camp des loups.
-  // POURQUOI ici : le rat-garou compte comme loup, donc « 1 loup contre 1 » ferait gagner les loups
-  // avant que son crochet aube() ne le tue (la victoire est vérifiée avant la nuit suivante).
-  const resteUnRatGarou = vivants.some(j => j.role === "rat-garou");
-  const resteUnNonLoup = vivants.some(j => partie.roleDe(j).camp !== "loups");
-  if (vivants.length === 2 && resteUnRatGarou && resteUnNonLoup) return village();
 
   if (nbLoups === 0) return village();
 

@@ -1,14 +1,16 @@
 import { distanceDuPlusProche } from "../distance";
 import type { Partie } from "../partie";
 import { donnerTag } from "../recevoir";
-import type { Evenement, OptionChoix } from "../types";
+import type { Decision, Evenement, OptionChoix } from "../types";
 
 /**
  * POK-TA-POK (la « roulotte » : une roulette) : le maire mise sa vie sur une couleur.
  *
- * Déroulé :
+ * Déroulé (plusieurs décisions, d'où Evenement.fini) :
  *   1. decision() : le maire choisit rouge, noir ou vert ;
  *   2. agir() : lancerLaBalle() tire la case de la roue, et range le résultat dans partie.etatDuJour.roulotte ;
+ *   2 bis. l'oracle ACCEPTE le résultat, ou relance la roue en secret, autant de fois qu'il veut (il peut tricher) ;
+ *      rien ne se passe tant qu'il n'a pas accepté (decisionDeLaBalle) ;
  *   3. balle sur la couleur choisie : le maire vit. Sinon, il meurt (par donnerTag, comme tous les autres morts) ;
  *   4. vert gagné : en plus, il apprend à combien de places il est du non-villageois le plus proche, comme
  *      le Sourcier (distanceDuPlusProche).
@@ -33,30 +35,56 @@ export interface ResultatRoulotte {
   tombee: CouleurRoulotte;
   caseTombee: number;           // index dans CASES_DE_LA_ROUE
   gagne: boolean;
-  etape: "enchanter" | "passer" | "fini"; // roulotte maléfique : la décision attendue ensuite
+  etape: "accepter" | "enchanter" | "passer" | "fini"; // la décision attendue ensuite (accepter : l'oracle peut relancer)
+  lancers: number;              // combien de fois la roue a tourné aujourd'hui : chaque relance rejoue l'animation
   notesOracle: string[];        // ce que l'oracle doit savoir ou montrer, sans le dire à voix haute
 }
 
+// POURQUOI des libellés courts : au téléphone, les trois couleurs tiennent sur UNE ligne de boutons, et la
+// consigne reste visible au-dessus. Les chances sont dites dans le message de la décision.
 export const COULEURS: OptionChoix[] = [
-  { id: "rouge", label: "🔴 Rouge (2 chances sur 5)", cible: "aucune" },
-  { id: "noir", label: "⚫ Noir (2 chances sur 5)", cible: "aucune" },
-  { id: "vert", label: "🟢 Vert (1 chance sur 5)", cible: "aucune" }
+  { id: "rouge", label: "🔴 Rouge", cible: "aucune" },
+  { id: "noir", label: "⚫ Noir", cible: "aucune" },
+  { id: "vert", label: "🟢 Vert", cible: "aucune" }
 ];
 
-/** Lance la balle : tire une case, range le résultat dans l'état du jour et le renvoie. */
+export const CHANCES = "Rouge ou noir : 2 chances sur 5 ; vert : 1 sur 5.";
+
+/**
+ * Lance (ou relance) la balle : tire une case, range le résultat dans l'état du jour et le renvoie.
+ * Le résultat attend d'être accepté par l'oracle (étape « accepter ») : il n'a encore aucun effet.
+ */
 export function lancerLaBalle(partie: Partie, demande: string): ResultatRoulotte {
   const caseTombee = Math.floor(partie.aleatoire() * CASES_DE_LA_ROUE.length);
   const tombee = CASES_DE_LA_ROUE[caseTombee];
+  const precedente = partie.etatDuJour.roulotte as ResultatRoulotte | undefined;
   const resultat: ResultatRoulotte = {
     demande: demande as CouleurRoulotte,
     tombee,
     caseTombee,
     gagne: tombee === demande,
-    etape: "fini",
+    etape: "accepter",
+    lancers: (precedente?.lancers ?? 0) + 1,
     notesOracle: []
   };
   partie.etatDuJour.roulotte = resultat;
   return resultat;
+}
+
+/**
+ * La décision qui suit chaque lancer, pour les deux roulottes : accepter le résultat, ou relancer en secret.
+ * POURQUOI : l'oracle peut tricher pour la partie (sauver un maire, punir les loups morts…). Le joueur voit
+ * seulement la roue tourner.
+ * POURQUOI « effet » dans le libellé : l'oracle sait ce qu'il valide avant d'appuyer (« Accepter : Bob meurt »).
+ */
+export function decisionDeLaBalle(effet: string): Decision {
+  return {
+    // Pas de message : la consigne est écrite à côté de la roue (Roulotte.tsx), là où le téléphone a de la place.
+    choix: [
+      { id: "accepter", label: `✔ Accepter : ${effet}`, cible: "aucune" },
+      { id: "relancer", label: "🎲 Relancer", cible: "aucune" }
+    ]
+  };
 }
 
 const roulotte: Evenement = {
@@ -71,13 +99,27 @@ const roulotte: Evenement = {
     "Le vert est donc le pari le plus risqué, mais le seul qui rapporte quelque chose. Le maire mort, le village en élira un autre à l'aube."
   ],
 
-  decision: (_partie, maire) => ({
-    message: `${maire.nom}, le maire, mise sa vie sur une couleur. Si la balle tombe dessus, il reste en vie ; sinon, il meurt. S'il gagne sur le vert (1 chance sur 5), il apprend à combien de places il est du non-villageois le plus proche.`,
-    choix: COULEURS
-  }),
+  fini: (partie) => (partie.etatDuJour.roulotte as ResultatRoulotte | undefined)?.etape === "fini",
+
+  decision(partie, maire) {
+    const balle = partie.etatDuJour.roulotte as ResultatRoulotte | undefined;
+    if (balle) return decisionDeLaBalle(balle.gagne ? `${maire.nom} vit` : `${maire.nom} meurt`);
+    return {
+      message: `${maire.nom}, le maire, mise sa vie sur une couleur : juste, il vit ; faux, il meurt. ${CHANCES} Le vert gagnant donne un indice.`,
+      choix: COULEURS
+    };
+  },
 
   agir(choix, partie, maire) {
-    const balle = lancerLaBalle(partie, choix.id);
+    const enCours = partie.etatDuJour.roulotte as ResultatRoulotte | undefined;
+    // 1. La couleur, ou une relance : la balle roule, rien n'arrive encore.
+    if (!enCours || choix.id === "relancer") {
+      lancerLaBalle(partie, enCours?.demande ?? choix.id);
+      return;
+    }
+    // 2. L'oracle accepte : le résultat s'applique.
+    const balle = enCours;
+    balle.etape = "fini";
     const couleur = NOM_DE_COULEUR[balle.tombee];
     if (balle.gagne) {
       const infos = [{ pour: "tous", texte: `La balle s'arrête sur le ${couleur} : ${maire.nom} a vu juste, il reste en vie.` }];

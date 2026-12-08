@@ -12,7 +12,7 @@ const loup: Role = {
     "Chaque nuit (rang 120), les loups ouvrent les yeux ensemble et se mettent d'accord sur une victime.",
     "L'oracle clique sur la victime : elle reçoit une morsure, qui ne la tue qu'à l'aube.",
     "D'ici là, d'autres cartes peuvent changer son sort : le Salvateur bloque la morsure, la Sorcière peut la soigner, l'Ancien et le Beau Parleur y survivent une fois, le Fêtard qui fait la fête est introuvable.",
-    "Les cartes qui « rejoignent » les loups (Loup voyante, Loup vampire, Fou, Rat-garou…) se réveillent en même temps qu'eux et assistent au choix.",
+    "Les cartes qui « rejoignent » les loups (Loup voyante, Loup vampire, Fou…) se réveillent en même temps qu'eux et assistent au choix. Les cartes hybrides passées chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) suivent l'option « Hybrides » de la préparation.",
     "Si tous ceux qui se réveillent avec la meute sont blessés (Paysan) ou horrifiés (Aberration), les loups ne mangent personne cette nuit.",
     "Les loups gagnent dès qu'ils sont au moins aussi nombreux que les autres joueurs vivants."
   ],
@@ -32,8 +32,14 @@ const loup: Role = {
     if (tousHorrifies) {
       return { message: "Les loups se réveillent, horrifiés par l'aberration : ils ne peuvent plus manger.", choix: [] };
     }
+    // Option « Hybrides » éveillés : ils se réveillent avec la meute, mais leur avis ne compte pas.
+    const sansVoix = partie.hybridesSansVoix().map(j => j.nom);
+    const pluriel = sansVoix.length > 1;
+    const rappel = sansVoix.length
+      ? ` ${sansVoix.join(", ")} se réveille${pluriel ? "nt" : ""} avec la meute mais ne vote${pluriel ? "nt" : ""} pas : ne comptez pas ${pluriel ? "leur" : "son"} avis.`
+      : "";
     return {
-      message: "Les loups se réveillent et choisissent une victime.",
+      message: `Les loups se réveillent et choisissent une victime.${rappel}`,
       choix: [{ id: "devorer", label: "Dévorer", cible: "un_joueur" }]
     };
   },

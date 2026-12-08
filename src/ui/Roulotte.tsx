@@ -10,10 +10,15 @@
  *  CONCEPT : une animation CSS (@keyframes) joue une fois, au montage de l'élément. Ici, la roue est démontée
  *  quand l'écran passe de la décision à l'étape de jour : sans précaution, elle retournerait. DEJA_MONTREE retient
  *  les roues déjà jouées, et la roue est alors dessinée à l'arrêt.
+ *  RELANCE : tant que l'oracle n'a pas accepté, il peut relancer. Chaque lancer a sa clé (balle.lancers) : la
+ *  prop key de React démonte l'ancienne <Roue> et en monte une neuve, donc l'animation rejoue.
+ *  ATTENTION : on note la roue « vue » dans un useEffect, jamais pendant le rendu. En développement, StrictMode
+ *  rend chaque composant deux fois : noté au rendu, le second rendu croyait la roue déjà jouée et l'arrêtait.
  * ===================================================================================== */
 
+import { useEffect, useState } from "react";
 import type { Partie } from "../moteur/partie";
-import { CASES_DE_LA_ROUE, type CouleurRoulotte, type ResultatRoulotte } from "../moteur/evenements/roulotte";
+import { CASES_DE_LA_ROUE, NOM_DE_COULEUR, type CouleurRoulotte, type ResultatRoulotte } from "../moteur/evenements/roulotte";
 
 const COULEURS: Record<CouleurRoulotte, string> = {
   rouge: "#c0392b",
@@ -44,19 +49,29 @@ function chemin(index: number): string {
 export function Roulotte({ partie }: { partie: Partie }) {
   const balle = partie.etatDuJour.roulotte as ResultatRoulotte | undefined;
   if (!balle) return null;
+  const cle = `${partie.tour}:${balle.lancers}`;
+  return <Roue key={cle} partie={partie} balle={balle} cle={cle} />;
+}
+
+function Roue({ partie, balle, cle }: { partie: Partie; balle: ResultatRoulotte; cle: string }) {
+  // PATTERN : useState(() => …) lit la valeur UNE fois, au montage. Les rendus suivants (minuteur, clics)
+  // ne la recalculent pas : la roue qui tourne continue de tourner.
+  const [dejaJouee] = useState(() => DEJA_MONTREE.get(partie)?.has(cle) ?? false);
+  useEffect(() => {
+    const vues = DEJA_MONTREE.get(partie) ?? new Set<string>();
+    vues.add(cle);
+    DEJA_MONTREE.set(partie, vues);
+  }, [partie, cle]);
 
   // La roue s'arrête avec le CENTRE de la case tirée sous le repère du haut : tourner de l'opposé de son angle,
   // plus quatre tours complets pour la montrer tourner.
   const arret = 1800 - (balle.caseTombee * 72 + 36);
 
-  const cle = `${partie.tour}:${balle.caseTombee}`;
-  const vues = DEJA_MONTREE.get(partie) ?? new Set<string>();
-  const dejaJouee = vues.has(cle);
-  vues.add(cle);
-  DEJA_MONTREE.set(partie, vues);
-
   // Le résultat n'apparaît qu'une fois la roue arrêtée, sinon il la spoilerait.
-  const infos = partie.infosPubliques(["evenement"]);
+  // Avant « accepter », rien n'est encore arrivé : on montre seulement le pari et la case, sans annonce.
+  const infos = balle.etape === "accepter"
+    ? [`Misé : ${NOM_DE_COULEUR[balle.demande]} · tombé : ${NOM_DE_COULEUR[balle.tombee]}`]
+    : partie.infosPubliques(["evenement"]);
   return (
     <div className={dejaJouee ? "roulotte roulotte-arretee" : "roulotte"}>
       <svg className="roulotte-svg" viewBox="0 0 200 200" role="img" aria-label={`La balle s'arrête sur le ${balle.tombee}`}>
@@ -76,6 +91,7 @@ export function Roulotte({ partie }: { partie: Partie }) {
         {infos.map((texte, index) => <p key={index} className="info-publique">{texte}</p>)}
         {/* Pour l'oracle seulement : ce qu'il montre sans un mot, ou ce qui change cette nuit. */}
         {balle.notesOracle.map((note, index) => <p key={index} className="aide">🤫 {note}</p>)}
+        {balle.etape === "accepter" && <p className="aide">🤫 Rien n'arrive avant « Accepter » : relancez en secret à volonté.</p>}
       </div>
     </div>
   );

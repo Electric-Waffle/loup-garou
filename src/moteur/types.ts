@@ -211,10 +211,12 @@ export interface Evenement {
   rappelVote?: string;
 
   /**
-   * L'événement REMPLACE le vote : « Passer au vote » lance son jeu à la place (Jeux de la mort).
-   * `bouton` est le libellé du bouton de fin de débat.
+   * L'événement REMPLACE le vote : « Passer au vote » appelle `lancer` à la place (Jeux de la mort,
+   * Khipu maudit). `bouton` est le libellé du bouton de fin de débat.
+   * FLUX : Partie.ouvrirVote() passe en phase « vote », puis appelle lancer(), qui ouvre en général une
+   * décision urgente (une pseudo-carte, voir partie.ts).
    */
-  remplaceLeVote?: { bouton: string };
+  remplaceLeVote?: { bouton: string; lancer(partie: Partie): void };
 
   /**
    * Qui joue la décision de l'événement. Absent = le maire. La roulotte maléfique la donne à un loup MORT.

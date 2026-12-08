@@ -159,6 +159,7 @@ export function App() {
       cartesActives: cartesActives(donnees),
       cartesFantomes: donnees.cartesFantomes,
       totem: donnees.totem,
+      hybrides: donnees.hybrides,
       relique: donnees.relique
     });
 
