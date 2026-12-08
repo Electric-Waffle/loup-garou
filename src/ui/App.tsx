@@ -25,13 +25,13 @@
  *  niveaux, mais ici il n'y a qu'un niveau (App → page) : les props restent plus lisibles.
  * ===================================================================================== */
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Partie, type Apparence, type JoueurInitial } from "../moteur/partie";
 import { Explications } from "./Explications";
 import { Intro } from "./Intro";
 import { FINS_CADRAN, type FinCadran } from "./Cadran";
 import { Options } from "./Options";
-import { PartieVue } from "./PartieVue";
+import { PartieVue, type EtapeAnnulable } from "./PartieVue";
 import { Preparation } from "./Preparation";
 import { cartesActives, charger, sauver, type CarteReglage, type Donnees } from "./stockage";
 
@@ -112,6 +112,11 @@ export function App() {
   const [donnees, setDonnees] = useState<Donnees>(charger);
   const [page, setPage] = useState<Page>("preparation");
   const [partie, setPartie] = useState<Partie | null>(null);
+  // La pile des copies de la partie, pour « Annuler » (voir PartieVue, agir et annuler).
+  // POURQUOI ici et pas dans PartieVue : PartieVue disparaît quand l'oracle va lire une règle dans
+  // Explications. La pile doit survivre à ce détour, comme la partie elle-même.
+  // POURQUOI une ref : la modifier ne doit pas redessiner ; le rendu suit déjà chaque action (rafraichir).
+  const historique = useRef<EtapeAnnulable[]>([]);
   // Cinématique à l'ouverture, sauf si le système demande de limiter les animations (accessibilité).
   const [intro, setIntro] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Boutons de test des fins du cadran : ouverts d'un clic sur le soleil du titre, en partie.
@@ -148,6 +153,8 @@ export function App() {
 
   /** Appelée par Preparation.tsx quand on clique sur "Lancer la partie". */
   function lancer() {
+    // Une partie en cours serait perdue, sans retour possible (même « Annuler » repart de zéro) : on demande.
+    if (partie && partie.phase !== "fin" && !window.confirm("Une partie est en cours. L'abandonner pour en lancer une nouvelle ?")) return;
     const apparence = construireApparence(donnees.cartes);
     const joueurs = construireJoueursDeLaPartie(donnees);
 
@@ -163,6 +170,7 @@ export function App() {
       relique: donnees.relique
     });
 
+    historique.current = [];
     setPartie(nouvellePartie);
     setPage("partie");
   }
@@ -170,6 +178,7 @@ export function App() {
   /** Appelée par PartieVue.tsx quand on clique sur "Nouvelle partie". */
   function quitter() {
     setPartie(null);       // la partie terminée est oubliée
+    historique.current = [];
     setFinTest(null);
     setPage("preparation");
   }
@@ -243,7 +252,8 @@ export function App() {
         {/* Les deux conditions sont nécessaires : TypeScript sait ainsi que `partie` n'est
             pas null quand on la passe à PartieVue. */}
         {page === "partie" && partie && (
-          <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest} />
+          <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest}
+            historique={historique.current} remplacer={setPartie} />
         )}
 
         {page === "explications" && <Explications donnees={donnees} />}

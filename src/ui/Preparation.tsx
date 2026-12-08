@@ -305,13 +305,6 @@ export function Preparation({
             {libelleBoutonDistribution}
           </button>
 
-          {/* POURQUOI désactiver tant que la distribution n'est pas valide : lancer() (App.tsx)
-              suppose que chaque joueur assis existe et a une carte. Ce bouton est ce qui
-              garantit cette hypothèse. */}
-          <button className="bouton bouton-principal" onClick={lancer} disabled={!distributionValide}>
-            Lancer la partie
-          </button>
-
           <label className="champ-ligne">
             Débat (minutes)
             <input
@@ -404,6 +397,10 @@ export function Preparation({
             />
             Fiche de la carte au clic sur un joueur
           </label>
+          <p className="aide">
+            Toujours possible en partie : appui long (2 s) ou clic droit sur un joueur. La fiche propose aussi
+            les corrections de l'oracle (retirer, ramener en jeu, nommer maire).
+          </p>
         </div>
 
         {erreur && <p className="erreur">{erreur}</p>}
@@ -411,6 +408,16 @@ export function Preparation({
         {composition.length > 0 && (
           <p className="aide">Composition : {texteComposition}</p>
         )}
+
+        {/* POURQUOI désactiver tant que la distribution n'est pas valide : lancer() (App.tsx)
+            suppose que chaque joueur assis existe et a une carte. Ce bouton est ce qui
+            garantit cette hypothèse.
+            POURQUOI à la fin, et collé en bas de l'écran (sticky, voir styles.css) : on règle, puis on lance ;
+            mais le bouton reste à portée de pouce pendant tout le défilement des réglages. */}
+        <button className="bouton bouton-principal bouton-large bouton-lancer" onClick={lancer} disabled={!distributionValide}>
+          {/* Désactivé, le bouton dit ce qui manque : un bouton gris sans raison laisse l'oracle chercher. */}
+          {distributionValide ? "Lancer la partie" : auMoinsUnJoueur ? "Distribuez les cartes pour lancer" : "Cochez au moins un joueur"}
+        </button>
       </aside>
 
       <Table

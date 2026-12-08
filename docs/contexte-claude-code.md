@@ -112,6 +112,9 @@ La victoire est vérifiée après le rapport de l'aube (`suiteDeLAube()`) et au 
   - Lecture : `morts()`, `voteImpossible()` (Aberration), `infosPubliques(phases?)` (filtrées par phase : la nuit va au rapport de l'aube, l'événement à l'événement), `rappelsDuVote()` (tags `silence` / `dirige`), `ciblesPossibles(type, moi, porteurs)`, `aBesoinDUnMaire()`.
   - Joueurs : `porteursDe(alias)` (les porteurs d'une carte, plus les rôles qui la « rejoignent »), `joueursAvecRole()`, `joueursAvecTag()`, `partenairesDe()` (tous les amoureux d'un joueur, réseau), `partenaireLie()` (Arlequin).
   - Champs : `cartesHorsJeu` (activées mais non distribuées), `cartesDuSavant` (3 cartes hors jeu, tirées au lancement si le Loup savant est activé), `plaidoirie`.
+  - Annuler : `copie()` (copie profonde par `structuredClone`, l'événement, la relique et le hasard partagés). `PartieVue.agir()` empile une copie avant chaque action ; la pile vit dans `App.tsx` (`historique`, 40 étapes) pour survivre à un passage par Explications.
+  - Corrections de l'oracle (fiche du joueur, appui long ou clic droit sur un siège) : `retirerDuJeu(id)`, `ramenerEnJeu(id)` (hors des règles : `vivant` modifié directement, aucun effet en chaîne) et `nommerMaire(id)` (par `donnerTag`, qui retire l'écharpe à l'ancien). Toutes passent par `agir()`, donc annulables.
+  - Écran de nuit : `aVenirCetteNuit()` (les cartes après celle en cours, lecture seule).
   - Autres : `mettreEnAttente()` (ignorée pour un joueur enchanté ou maudit), `aTag()`, `aTagDe(j, tag, source)` (ex. protégé PAR le Salvateur), `retirerTag()`, `auHasard()`.
   - Le hasard est injectable via l'option `aleatoire`.
   - Options du constructeur : `apparence`, `aleatoire`, `cartesActives`, `cartesFantomes`.
@@ -364,7 +367,8 @@ Un modificateur de partie, choisi à la préparation (une seule par partie, `Par
   - `recevoir.ts` connaît la décision de `marchand` ;
   - `PartieVue.tsx` connaît `pretre`.
 - **Code copié volontairement** : `contaminerLeMaire` (Rat et Rat-garou), la logique « sonder » (Voyante et Loup voyante). Une correction est à reporter dans les deux fichiers.
-- Le `useEffect([cle])` de `PartieVue` pourrait être remplacé par la prop `key` sur un sous-composant (amélioration possible).
+- Le `useEffect([cle])` de `PartieVue` pourrait être remplacé par la prop `key` sur un sous-composant (amélioration possible). Il choisit aussi d'office l'option d'une décision qui n'en a qu'une et qui vise quelqu'un ; retoucher l'option choisie la retire.
+- **Téléphone** (mesuré à 393 × 760, le plus petit cas du Poco X8) : panneau à hauteur fixe (45 %) ; en ciblage, `.pied-ciblage` met l'option choisie (ou « Passer » si l'option est unique) à côté du bouton de validation, qui porte le verbe (« Tirer : Karim ») ; sièges étroits (`@container siege`, ≤ 64 px de contenu) : image de la carte seule, prénom en entier.
 - `distribution.ts` importe le registre des rôles pour connaître leur camp.
 
 ---

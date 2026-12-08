@@ -155,6 +155,15 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 /* ---------- Préparation & partie : mise en page ---------- */
 .preparation, .partie { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.5rem; align-items: start; }
+/* « Lancer la partie » : le dernier bouton des réglages, mais collé en bas de l'écran tant que les réglages défilent.
+   ATTENTION : sticky ne sort jamais de son parent (ici l'aside des réglages) : c'est pour ça que le bouton en est
+   un enfant direct, et pas rangé dans .actions-colonne. */
+.bouton-lancer { position: sticky; bottom: .75rem; z-index: 2; width: 100%; margin-top: .8rem; box-shadow: 0 6px 18px #000c; }
+/* Désactivé, il reste OPAQUE : le texte qui défile dessous ne doit pas se lire à travers (opacity: .45 par défaut). */
+.bouton-lancer:disabled { opacity: 1; background: var(--surface-2); color: var(--texte-doux); border-color: var(--bord); }
+/* CONCEPT : overflow: hidden fait du panneau un conteneur de défilement, et sticky se calerait sur LUI (qui ne
+   défile pas) au lieu de la page. overflow: clip coupe pareil (la frise, les coins arrondis) sans ce défaut. */
+.preparation > .panneau { overflow: clip; }
 .partie { grid-template-columns: 1fr minmax(280px, 380px); }
 .panneau { padding: 1.1rem 1rem 1rem; position: relative; overflow: hidden; }
 /* Une frise en haut du panneau de jeu. */
@@ -615,9 +624,13 @@ button.siege:hover { border-color: var(--accent); }
 .minuteur-fini .minuteur-temps { color: var(--danger); }
 .fin h2 { font-size: 1.5rem; }
 
-/* La barre du panneau (poignée + bouton Journal) n'existe qu'au téléphone ; sur grand écran, le
-   journal reste affiché sous le panneau (.journal-en-ligne). Voir « Téléphone » plus bas. */
-.panneau-barre { display: none; }
+/* La barre du panneau : poignée + Annuler + Journal au téléphone. Sur grand écran, seul « Annuler »
+   reste : le journal est affiché sous le panneau (.journal-en-ligne). Voir « Téléphone » plus bas. */
+.panneau-barre { display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: .3rem; }
+.panneau-poignee, .bouton-journal { display: none; }
+/* Après « Annuler » : un rappel discret de l'étape retrouvée. */
+.annule { margin: 0 0 .5rem; padding: .35rem .6rem; border-radius: 6px; background: #3a2a14; border-left: 3px solid var(--accent); font-size: .92rem; }
+.suite-de-nuit { margin: .1rem 0 0; font-size: .85rem; }
 /* Infos privées à montrer au joueur : un encadré jade, distinct des annonces publiques (or). */
 .derniers-resultats, .annonces-du-debut { margin-bottom: .6rem; }
 .annonces-du-debut .aide { margin: 0 0 .2rem; }
@@ -627,6 +640,10 @@ button.siege:hover { border-color: var(--accent); }
 .fiche-joueur { padding: 0 2rem .8rem 0; margin-bottom: .9rem; border-bottom: 1px solid var(--bord); }
 .fiche-joueur-entete { display: flex; align-items: center; gap: .7rem; }
 .fiche-joueur-entete h2 { margin: 0; }
+/* Les corrections de l'oracle, sous les tags : séparées, pour qu'on ne les touche pas par hasard. */
+.fiche-corrections { margin-top: .9rem; padding-top: .6rem; border-top: 1px dashed var(--bord); }
+.fiche-corrections h3 { margin: 0 0 .2rem; font-size: 1rem; color: var(--accent); }
+.fiche-corrections .actions .bouton { min-height: 44px; }
 .fiche-joueur-tags { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .3rem; font-size: 1.02rem; }
 
 .journal { margin-top: 1.2rem; border-top: 1px solid var(--bord); padding-top: .8rem; font-size: .82rem; }
@@ -717,6 +734,9 @@ button.siege:hover { border-color: var(--accent); }
    La virgule veut dire OU : un écran étroit (téléphone debout), ou peu haut (téléphone couché). */
 @media screen and (max-width: 820px), screen and (max-height: 500px) {
   .preparation, .partie { grid-template-columns: 1fr; }
+  /* Préparer au téléphone : la table d'abord. On voit tout de suite qui a quelle carte, et la consigne
+     « touche deux sièges » (sous la liste des joueurs) parle de ce qui est juste au-dessus. */
+  .preparation > .table { order: -1; }
   .page { padding: 1rem; }
 
   /* En-tête sur une seule ligne : les onglets défilent de côté s'ils ne tiennent pas. */
@@ -758,15 +778,18 @@ button.siege:hover { border-color: var(--accent); }
      sièges, placés en % de la table, s'écartent puis se resserrent. Mesuré avant ce choix : la
      table variait de 376 à 566 px d'une étape à l'autre. Hauteur fixe : la table ne bouge plus, et
      un contenu plus long défile DANS le panneau.
-     clamp(min, idéal, max) : 42 % de la page, jamais moins de 260 px (les boutons doivent tenir),
-     jamais plus de 380 px (sur une grande tablette, la table garde la place). */
+     clamp(min, idéal, max) : 45 % de la page, jamais moins de 260 px (les boutons doivent tenir),
+     jamais plus de 380 px (sur une grande tablette, la table garde la place).
+     Mesuré sur un écran de 393 × 760 (le plus petit cas du Poco X8) : à 45 %, le texte du Totem tient en
+     entier au-dessus des boutons, et la table de 15 joueurs garde 385 px de haut, sans nouveau chevauchement. */
   .partie .panneau {
-    flex: 0 0 auto; height: clamp(260px, 42%, 380px); display: flex; flex-direction: column;
+    flex: 0 0 auto; height: clamp(260px, 45%, 380px); display: flex; flex-direction: column;
     margin: 0 -.3rem; border-radius: 14px 14px 0 0; border-bottom: 0;
     padding: .55rem .85rem calc(.7rem + env(safe-area-inset-bottom)); /* env(...) : la barre d'accueil de l'iPhone */
     box-shadow: 0 -10px 28px #000b, inset 0 0 0 3px #1a110b, inset 0 0 0 4px #4a321f55;
   }
-  .panneau-barre { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
+  .panneau-barre { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; margin-bottom: 0; }
+  .panneau-barre .bouton-journal { display: inline-flex; }
   .panneau-poignee {
     flex: 1; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
     background: none; border: 0; padding: .3rem .1rem; cursor: pointer; position: relative;
@@ -809,6 +832,13 @@ button.siege:hover { border-color: var(--accent); }
   .partie .actions .bouton { min-height: 44px; flex: 1 1 auto; font-size: 1rem; padding: .4rem .7rem; }
   .partie .actions .bouton-petit { min-height: 42px; flex: 0 1 auto; font-size: .95rem; }
   .partie .bouton-large { min-height: 50px; font-size: 1.05rem; margin-top: .5rem; }
+  /* Une option attend ses cibles : on ne garde qu'elle (et son ✕), sur la même rangée que « Valider ».
+     Les éléments cachés (display: none) ne prennent aucune place dans la rangée flex. */
+  .pied-ciblage { display: flex; gap: .5rem; align-items: stretch; }
+  .pied-ciblage > .actions { margin-top: 0; flex: 0 1 auto; max-width: 45%; }
+  .pied-ciblage > .actions:not(.option-unique) > .bouton:not(.bouton-principal),
+  .pied-ciblage > .option-unique > .bouton-principal { display: none; }
+  .pied-ciblage > .bouton-large { flex: 1; margin-top: 0; line-height: 1.15; }
   .minuteur { margin: .2rem 0; }
   .minuteur-temps { font-size: 2.2rem; }
   /* La roue rapetisse : dans le panneau, la consigne et les boutons passent avant elle. */
@@ -858,6 +888,24 @@ button.siege:hover { border-color: var(--accent); }
   .modale { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 24px); }
   .modale-contenu { padding: 1.4rem .9rem 1rem; }
   .fiche-entete .visuel { width: 72px !important; height: 72px !important; font-size: 40px !important; }
+}
+
+/* --- Siège étroit (table pleine : 12 joueurs et plus au téléphone) ---
+   POURQUOI : à 58 px, le titre de la carte n'affichait que deux lettres (« Lo… ») et le prénom était coupé.
+   Deux lettres n'apprennent rien ; l'image de la carte, plus grande, se reconnaît d'un coup d'œil. Le
+   prénom, en plus petit, tient en entier. Le titre complet reste dans la fiche (appui long sur le siège).
+   CONCEPT : une requête de CONTENEUR (@container) regarde la largeur du siège lui-même, pas celle de
+   l'écran. C'est la bonne question : un siège rétrécit avec le nombre de joueurs ET avec l'écran, et
+   une seule règle couvre les deux cas, à la Préparation comme en partie.
+   ATTENTION : container-type: inline-size veut dire « ma largeur ne dépend pas de mon contenu ». Sans
+   risque ici : la largeur du siège est déjà imposée (--largeur-siege).
+   ATTENTION : la requête mesure la boîte de CONTENU (sans padding ni bordure, ~10 px de moins au téléphone).
+   64 px de contenu = un siège d'environ 74 px : en dessous, il ne resterait que 5 lettres pour le titre. */
+.siege { container: siege / inline-size; }
+@container siege (max-width: 64px) {
+  .siege-carte-titre { display: none; }
+  .siege-carte .visuel { width: 22px !important; height: 22px !important; font-size: 15px !important; }
+  .siege-nom { font-size: .78rem; letter-spacing: -.01em; }
 }
 
 /* Le nom du jeu s'efface sur les plus petits écrans : les onglets passent d'abord. */

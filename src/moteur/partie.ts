@@ -476,6 +476,34 @@ export class Partie {
     return this.cartesFantomes && this.cartesHorsJeu.includes(alias);
   }
 
+  /**
+   * Les cartes encore à appeler cette nuit, APRÈS celle en cours : l'écran de l'oracle les annonce (« Ensuite : … »).
+   * Lecture seule : contrairement à decisionCourante(), ne retire rien de la file.
+   * ATTENTION : une estimation. Une carte sans porteur maintenant est omise ; elle peut en gagner un d'ici là
+   * (la Réunion des amoureux, après Cupidon), et elle apparaîtra alors.
+   */
+  aVenirCetteNuit(): string[] {
+    if (this.phase !== "nuit") return [];
+    return this.file.slice(1).filter(alias => this.porteursDe(alias).length > 0 || this.estFantome(alias));
+  }
+
+  /**
+   * Une copie indépendante de la partie, pour le bouton « Annuler » de l'oracle (PartieVue garde une pile de copies).
+   * CONCEPT : structuredClone copie en profondeur les données (joueurs, tags, mémoires, journal, file…), mais
+   * refuse les fonctions. Les objets du REGISTRE (l'événement du jour, la relique) et le hasard sont donc
+   * partagés tels quels : ce sont des règles, jamais modifiées pendant la partie.
+   * Object.create(Partie.prototype) : la copie est une vraie Partie, avec ses méthodes, sans repasser par le
+   * constructeur (qui redistribuerait les cartes et rappellerait les crochets debut()).
+   */
+  copie(): Partie {
+    const PARTAGES = new Set(["evenement", "relique", "aleatoire"]);
+    const copie = Object.create(Partie.prototype) as Partie;
+    for (const [cle, valeur] of Object.entries(this)) {
+      (copie as any)[cle] = PARTAGES.has(cle) ? valeur : structuredClone(valeur);
+    }
+    return copie;
+  }
+
   /** Une décision sans aucun choix : l'interface n'affiche que « Passer ». */
   private decisionSansAction(alias: string, raison: string): Decision {
     return { message: `${this.titre(alias)} se réveille… (${raison}).`, choix: [] };
@@ -873,6 +901,43 @@ export class Partie {
   elire(id: string): void {
     appliquerResultat(this, { donner: [{ tag: "maire", a: id }] }, "election");
     this.ouvrirEvenement();
+  }
+
+  /* ---------- Corrections de l'oracle (fiche d'un joueur) ----------
+   * Pour ce que la règle n'a pas prévu : un joueur quitte la table, un oubli, une erreur ancienne que
+   * « Annuler » ne rattrape plus. Elles n'ouvrent aucune phase et peuvent servir à tout moment.
+   * POURQUOI retirer et ramener HORS des règles (vivant modifié directement, pas de tag « mort ») : l'oracle
+   * corrige l'état de la table. Une vraie mort déclencherait le chagrin, le tir du Chasseur, les fèves…, et
+   * une protection (Ancien, Loup vampire) pourrait même la refuser.
+   * ATTENTION : la victoire n'est pas vérifiée ici, mais au prochain passage de phase, comme d'habitude.
+   */
+
+  /** Le joueur quitte la partie, sans aucun effet en chaîne. */
+  retirerDuJeu(id: string): void {
+    const joueur = this.joueur(id);
+    if (!joueur.vivant) return;
+    joueur.vivant = false;
+    this.log({ type: "action", source: "oracle", joueur: id, texte: `✋ L'oracle retire ${joueur.nom} de la partie` });
+  }
+
+  /** Le joueur revient en jeu, avec sa carte et ses tags. */
+  ramenerEnJeu(id: string): void {
+    const joueur = this.joueur(id);
+    if (joueur.vivant) return;
+    joueur.vivant = true;
+    this.log({ type: "action", source: "oracle", joueur: id, texte: `✋ L'oracle ramène ${joueur.nom} en jeu` });
+  }
+
+  /**
+   * L'oracle donne l'écharpe de maire, sans élection.
+   * POURQUOI par donnerTag (appliquerResultat) et pas à la main : recevoir.ts retire déjà l'écharpe à
+   * l'ancien maire ; une règle écrite une seule fois.
+   */
+  nommerMaire(id: string): void {
+    const joueur = this.joueur(id);
+    if (!joueur.vivant) throw new Error(`${joueur.nom} est mort : il ne peut pas être maire.`);
+    this.log({ type: "action", source: "oracle", joueur: id, texte: `✋ L'oracle nomme ${joueur.nom} maire` });
+    appliquerResultat(this, { donner: [{ tag: "maire", a: id }] }, "oracle");
   }
 
   /* ---------- Événement du jour : tiré, éventuellement remplacé, puis appliqué ---------- */

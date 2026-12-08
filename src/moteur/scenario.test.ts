@@ -2847,3 +2847,89 @@ test("Coupe de kakaw : le maire et la personne qu'il désigne deviennent amoureu
   donnerTag(p, p.joueur("j3"), "mort", { cause: "poison" });
   assert.equal(p.joueur("j1").vivant, false, "le maire meurt de chagrin");
 });
+
+/* ---------- Annuler (copie de la partie) et suite de la nuit ---------- */
+
+test("Annuler : copie() donne une partie indépendante, qu'on peut reprendre là où elle était", () => {
+  const p = partieAvec(["voyante", "loup", "villageois", "villageois", "villageois"], { relique: "temple-divin" });
+  assert.equal(p.decisionCourante()?.alias, "voyante");
+  const avant = p.copie();
+
+  // L'original avance : la voyante passe, les loups dévorent j2.
+  p.passer();
+  p.jouer({ id: "devorer", cibles: ["j2"] });
+  p.leverLeJour();
+  assert.equal(p.joueur("j2").vivant, false);
+
+  // La copie n'a pas bougé : même carte à jouer, j2 en vie, journal intact.
+  assert.ok(avant instanceof Partie, "une vraie Partie, avec ses méthodes");
+  assert.equal(avant.decisionCourante()?.alias, "voyante");
+  assert.equal(avant.joueur("j2").vivant, true);
+  assert.ok(avant.journal.length < p.journal.length);
+  assert.equal(avant.relique, p.relique, "les règles du registre sont partagées, pas copiées");
+
+  // Reprise depuis la copie : un autre choix, une autre histoire.
+  avant.passer();
+  avant.jouer({ id: "devorer", cibles: ["j3"] });
+  avant.leverLeJour();
+  assert.equal(avant.joueur("j3").vivant, false);
+  assert.equal(avant.joueur("j2").vivant, true);
+});
+
+test("Annuler : une copie prise en plein événement (roulotte) se reprend aussi", () => {
+  const p = jourSurLEvenement("roulotte", () => BALLE.noir);
+  p.jouer({ id: "noir", cibles: [] });
+  const avant = p.copie();
+  p.jouer({ id: "accepter", cibles: [] });
+  assert.equal(avant.etatDuJour.roulotte.etape, "accepter", "l'état de l'événement est copié, pas partagé");
+  assert.equal(avant.evenement, p.evenement);
+  avant.jouer({ id: "accepter", cibles: [] });
+  assert.equal(avant.evenementApplique, true);
+});
+
+test("Suite de la nuit : les cartes à appeler après celle en cours, sans celles qui n'ont plus de porteur", () => {
+  const p = partieAvec(["voyante", "loup", "salvateur", "villageois", "villageois"]);
+  const enCours = p.decisionCourante()?.alias;
+  const suite = p.aVenirCetteNuit();
+  assert.deepEqual(suite, p.file.slice(1), "tout le monde est vivant : toute la file, sauf la carte en cours");
+  assert.ok(!suite.includes(enCours!));
+  assert.equal(suite.length, 2);
+  // Le porteur de la dernière carte meurt avant son tour : elle disparaît de la suite.
+  const derniere = suite[suite.length - 1];
+  p.porteursDe(derniere).forEach(j => { j.vivant = false; });
+  assert.deepEqual(p.aVenirCetteNuit(), suite.slice(0, -1));
+  // Le jour, rien n'est à venir.
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  assert.deepEqual(p.aVenirCetteNuit(), []);
+});
+
+/* ---------- Corrections de l'oracle (fiche d'un joueur) ---------- */
+
+test("Corrections : retirer un joueur ne déclenche rien, et il revient avec sa carte et ses tags", () => {
+  const p = partieAvec(["loup", "villageois", "villageois", "villageois", "villageois"]);
+  // j1 et j2 amoureux : une vraie mort de j1 emporterait j2 de chagrin.
+  donnerTag(p, p.joueur("j1"), "amoureux", { partenaires: ["j2"] });
+  donnerTag(p, p.joueur("j2"), "amoureux", { partenaires: ["j1"] });
+  p.retirerDuJeu("j1");
+  assert.equal(p.joueur("j1").vivant, false);
+  assert.equal(p.joueur("j2").vivant, true, "pas de chagrin : c'est une correction, pas une mort");
+  assert.ok(p.journal.some(e => e.source === "oracle" && e.joueur === "j1"), "tracé dans le journal");
+
+  p.ramenerEnJeu("j1");
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.equal(p.joueur("j1").role, "villageois");
+  assert.ok(p.aTag(p.joueur("j1"), "amoureux"), "ses tags sont restés");
+});
+
+test("Corrections : nommer maire enlève l'écharpe à l'ancien ; un mort ne peut pas être nommé", () => {
+  const p = partieAvec(SIMPLE);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour();
+  p.suiteDeLAube();
+  p.elire("j1");
+  p.nommerMaire("j3");
+  assert.deepEqual(p.joueursAvecTag("maire").map(j => j.id), ["j3"]);
+  p.retirerDuJeu("j4");
+  assert.throws(() => p.nommerMaire("j4"), /mort/);
+});

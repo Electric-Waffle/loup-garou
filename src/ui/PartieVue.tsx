@@ -103,6 +103,12 @@ const PHASES: Record<string, string> = {
   fin: "Fin de partie"
 };
 
+/**
+ * Une marche de l'escalier « Annuler » : la partie telle qu'elle était, et la phrase à afficher une fois annulée
+ * (« retour à « Loup-Garou » », ou ce qui a été défait pour une correction : « Hugo n'est plus retiré »).
+ */
+export type EtapeAnnulable = { partie: Partie; annonce: string };
+
 /* =====================================================================================
  *  2. La règle de sélection des cibles
  * ===================================================================================== */
@@ -160,6 +166,8 @@ function selectionApresClic(selectionActuelle: string[], idClique: string, nombr
  * @param dureeDebat durée du débat en minutes, depuis les réglages
  * @param ficheAuClic réglage : un clic sur un joueur sans cible à choisir ouvre la fiche de sa carte
  * @param quitter    fonction de App.tsx qui ferme la partie
+ * @param historique la pile des copies pour « Annuler », gardée par App.tsx (voir agir et annuler)
+ * @param remplacer  fonction de App.tsx qui remet une copie à la place de la partie
  */
 export function PartieVue({
   partie,
@@ -167,7 +175,9 @@ export function PartieVue({
   dureeDebat,
   ficheAuClic,
   quitter,
-  finTest
+  finTest,
+  historique,
+  remplacer
 }: {
   partie: Partie;
   rafraichir: () => void;
@@ -176,6 +186,8 @@ export function PartieVue({
   quitter: () => void;
   /** Boutons de test (soleil du titre) : une fin à montrer sur le cadran, sans toucher à la partie. */
   finTest?: { fin: FinCadran; n: number } | null;
+  historique: EtapeAnnulable[];
+  remplacer: (partie: Partie) => void;
 }) {
   // La décision à prendre maintenant, ou undefined s'il n'y en a pas.
   // FLUX : cette question est reposée à CHAQUE rendu. Il n'y a pas de boucle "pour chaque
@@ -197,6 +209,8 @@ export function PartieVue({
   // Téléphone : le panneau de l'oracle se replie pour laisser toute la place à la table.
   const [panneauReplie, setPanneauReplie] = useState(false);
   const [journalOuvert, setJournalOuvert] = useState(false);
+  // Après « Annuler » : où l'on est revenu, dit en clair en haut du panneau.
+  const [annule, setAnnule] = useState<string | null>(null);
   // Le contenu défilant du panneau : on le ramène en haut à chaque nouvelle étape (voir l'effet ci-dessous).
   const corpsDuPanneau = useRef<HTMLDivElement>(null);
 
@@ -213,7 +227,10 @@ export function PartieVue({
   // avec un état neuf, en un seul rendu. Voir la note design-patterns, partie 19.
   const cle = `${partie.journal.length}-${partie.phase}`;
   useEffect(() => {
-    setOption(null);
+    // Une seule option, et elle vise quelqu'un (« Donner le totem ») : elle est déjà choisie. L'oracle
+    // n'a plus qu'à toucher le siège ; un appui de moins à chaque fois.
+    const seule = courante?.decision.choix.length === 1 ? courante.decision.choix[0] : null;
+    setOption(seule && nbCibles(seule.cible) > 0 ? seule : null);
     setCibles([]);
     setErreur(null);
     setDesigne(null);
@@ -236,9 +253,20 @@ export function PartieVue({
    * ATTENTION : cette fonction n'a rien à voir avec role.agir() des fichiers de rôles,
    * malgré le même nom.
    */
-  function agir(action: () => void) {
+  function agir(action: () => void, defait?: string) {
+    // PATTERN « memento » : une photo de la partie AVANT l'action. « Annuler » la remettra en place.
+    // POURQUOI ici : toutes les actions de l'oracle passent par agir() ; aucune n'est oubliée.
+    // defait : pour une correction, l'étape ne change pas ; dire « retour à Événement » n'apprendrait rien.
+    const photo: EtapeAnnulable = {
+      partie: partie.copie(),
+      annonce: defait ?? `retour à « ${courante?.titre ?? PHASES[partie.phase]} »`
+    };
+    setAnnule(null);
     try {
       action();
+      historique.push(photo);
+      // shortcut : 40 étapes au plus en mémoire (une nuit entière et sa journée) ; à augmenter si besoin.
+      if (historique.length > 40) historique.shift();
       // Le moteur s'est modifié en place : sans cet appel, l'écran resterait figé.
       rafraichir();
     } catch (e) {
@@ -247,6 +275,20 @@ export function PartieVue({
       const message = (e as Error).message;
       setErreur(message);
     }
+  }
+
+  /**
+   * « Annuler » : remet la partie telle qu'elle était avant la dernière action (un doigt qui a glissé,
+   * la mauvaise victime, le mauvais éliminé…). Plusieurs appuis remontent plusieurs étapes.
+   * FLUX : la copie remplace la partie dans App (setPartie) → nouveau rendu avec la copie → le journal
+   * a raccourci, donc la clé change, et l'effet plus haut vide la sélection en cours.
+   * Le rappel « Annulé : retour à … » reste affiché jusqu'à la prochaine action (agir le vide).
+   */
+  function annuler() {
+    const precedente = historique.pop();
+    if (!precedente) return;
+    remplacer(precedente.partie);
+    setAnnule(precedente.annonce);
   }
 
   /* -----------------------------------------------------------------------------------
@@ -269,7 +311,8 @@ export function PartieVue({
   // POURQUOI : au téléphone, c'est la seule consigne affichée (voir le pied de la décision).
   const ciblesManquantes = attendu - cibles.length;
   const nomsDesCibles = cibles.map(id => partie.joueur(id).nom).join(" + ");
-  let libelleValider = `Valider : ${nomsDesCibles}`;
+  // Le verbe de l'option (« Tirer : Karim ») : au téléphone, le bouton de l'option peut être caché (voir pied-ciblage).
+  let libelleValider = `${option?.label ?? "Valider"} : ${nomsDesCibles}`;
   if (ciblesManquantes > 0) {
     libelleValider = ciblesManquantes === 2 ? "Touche deux joueurs sur la table" : "Touche un joueur sur la table";
   }
@@ -322,7 +365,8 @@ export function PartieVue({
       return;
     }
 
-    setOption(optionCliquee);
+    // Retoucher l'option choisie la retire : au téléphone, c'est ainsi qu'on revoit les autres (voir .actions-ciblage).
+    setOption(option?.id === optionCliquee.id ? null : optionCliquee);
     setCibles([]); // changer d'option repart d'une sélection vide
   }
 
@@ -406,6 +450,9 @@ export function PartieVue({
       id: joueur.id,
       classe: classesDuSiege(joueur, estPorteur, estCliquable),
       onClick: auClic,
+      // Appui long (2 s) ou clic droit : la fiche du joueur, à TOUT moment, même pendant un vote ou un choix de
+      // cible. C'est là que l'oracle trouve ses corrections (retirer, ramener, nommer maire).
+      onMenu: () => setJoueurOuvert(joueur.id),
       contenu: (
         <>
           <Visuel src={joueur.image} nom={joueur.nom} taille={44} />
@@ -497,7 +544,7 @@ export function PartieVue({
           titre={partie.titre(ouvert.role)}
           image={partie.image(ouvert.role)}
           fermer={() => setJoueurOuvert(null)}
-          joueur={<BlocJoueur partie={partie} joueur={ouvert} />}
+          joueur={<BlocJoueur partie={partie} joueur={ouvert} corriger={(action, defait) => { agir(action, defait); setJoueurOuvert(null); }} />}
         />
       )}
 
@@ -518,10 +565,20 @@ export function PartieVue({
             <span className="panneau-titre">{panneauReplie ? titreDuPanneau : "Réduire"}</span>
             <span aria-hidden="true">{panneauReplie ? "▲" : "▼"}</span>
           </button>
-          <button className="bouton bouton-petit" onClick={() => setJournalOuvert(true)}>📜 Journal</button>
+          {/* Partout (téléphone et grand écran) : le droit à l'erreur de l'oracle. */}
+          <button
+            className="bouton bouton-petit"
+            disabled={historique.length === 0}
+            onClick={annuler}
+            aria-label={historique.length ? `Annuler : ${historique[historique.length - 1].annonce}` : "Rien à annuler"}
+          >
+            ↶ Annuler
+          </button>
+          <button className="bouton bouton-petit bouton-journal" onClick={() => setJournalOuvert(true)}>📜 Journal</button>
         </div>
 
         <div className="panneau-corps" ref={corpsDuPanneau}>
+          {annule && <p className="annule" role="status">↶ Annulé : {annule}.</p>}
           <AnnoncesDuDebut partie={partie} />
           <DerniersResultats partie={partie} />
 
@@ -538,6 +595,8 @@ export function PartieVue({
                     {courante.evenement ? (partie.evenement?.acteur ? "À lui de jouer : " : "Le maire désigne : ") : ""}
                     {courante.porteurs.map(porteur => porteur.nom).join(", ")}
                   </p>
+                  {/* La nuit : qui l'oracle appellera ensuite, pour qu'il sache où il en est. */}
+                  {partie.phase === "nuit" && !courante.urgente && <SuiteDeLaNuit partie={partie} />}
                 </div>
               </div>
 
@@ -562,18 +621,26 @@ export function PartieVue({
                   POURQUOI un bloc à part : au téléphone, il reste collé en bas du panneau (sticky,
                   voir styles.css), toujours au même endroit sous le pouce ; c'est le texte au-dessus
                   qui défile quand le contenu est trop long. */}
-              <div className="panneau-pied">
+              {/* pied-ciblage : une option attend ses cibles. Au téléphone (styles.css), les autres options
+                  s'effacent et la choisie se range à côté de « Valider », sur une seule rangée : le pied
+                  rapetisse de moitié, et le message de la carte (« Victime de la nuit : … ») n'est plus
+                  caché dessous. Le ✕ de l'option dit comment faire revenir les autres.
+                  option-unique : l'option, seule, a été choisie d'office ; c'est alors « Passer » qui reste
+                  visible à sa place (pour le Conquistador, passer = attendre une autre nuit). */}
+              <div className={option && attendu > 0 ? "panneau-pied pied-ciblage" : "panneau-pied"}>
                 {/* Les options proposées par role.decision(). */}
-                <div className="actions">
+                <div className={courante.decision.choix.length === 1 ? "actions option-unique" : "actions"}>
                   {courante.decision.choix.map(optionProposee => {
                     const estChoisie = option?.id === optionProposee.id;
                     return (
                       <button
                         key={optionProposee.id}
                         className={estChoisie ? "bouton bouton-principal" : "bouton"}
+                        aria-pressed={estChoisie}
                         onClick={() => choisirOption(optionProposee)}
                       >
                         {optionProposee.label}
+                        {estChoisie && <span aria-hidden="true"> ✕</span>}
                       </button>
                     );
                   })}
@@ -773,7 +840,7 @@ function EtapeDeJour({
                   <>
                     <button className="bouton" onClick={() => agir(() => partie.autreEvenement())}>Un autre</button>
                     <button className="bouton bouton-discret" onClick={() => agir(() => partie.passerEvenement())}>
-                      Passer (Soleil)
+                      Passer (Inti rayonne)
                     </button>
                   </>
                 )}
@@ -913,8 +980,9 @@ function EtapeDeJour({
     case "fin":
       return (
         <section className="fin">
-          <h2>🏆 Partie terminée</h2>
-          <p>La partie est terminée après {partie.tour} tour(s).</p>
+          {/* Le vainqueur en titre : c'est ce que l'oracle annonce à la table (texte écrit par victoire.ts). */}
+          <h2>🏆 {partie.vainqueur ?? "Partie terminée"}</h2>
+          <p>Partie terminée après {partie.tour} tour(s).</p>
           {/* Lore des reliques : le camp qui perd offre une relique à l'autre à la partie suivante. */}
           {campDeLaRelique(partie.vainqueur) && (
             <p className="aide">
@@ -1160,6 +1228,9 @@ function Minuteur({ minutes, surChangement, surTic, pauseExterne = false }: {
         <button className="bouton bouton-petit" onClick={() => setEnMarche(etait => !etait)}>
           {enMarche ? "Pause" : "Reprendre"}
         </button>
+        <button className="bouton bouton-petit" onClick={() => setSecondesRestantes(valeur => Math.max(0, valeur - 60))}>
+          −1 min
+        </button>
         <button className="bouton bouton-petit" onClick={() => setSecondesRestantes(valeur => valeur + 60)}>
           +1 min
         </button>
@@ -1286,6 +1357,17 @@ const DEBUTS_DE_MOMENT = new Set(["action", "passe", "phase"]);
  * POURQUOI seulement les privées : les publiques (Hurleur, flammes de la salamandre…) sont lues
  * à voix haute au rapport de l'aube ou au résultat du vote, déjà affichés.
  */
+/**
+ * « Ensuite : Salvateur, Loup-Garou, Conquistador (+2) » : les prochaines cartes de la nuit.
+ * POURQUOI trois au plus : au téléphone, la ligne doit tenir sous le titre de la carte sans pousser les boutons.
+ */
+function SuiteDeLaNuit({ partie }: { partie: Partie }) {
+  const suite = partie.aVenirCetteNuit().map(alias => partie.titre(alias));
+  if (suite.length === 0) return <p className="aide suite-de-nuit">Dernière carte de la nuit.</p>;
+  const enPlus = suite.length > 3 ? ` (+${suite.length - 3})` : "";
+  return <p className="aide suite-de-nuit">Ensuite : {suite.slice(0, 3).join(", ")}{enPlus}</p>;
+}
+
 function DerniersResultats({ partie }: { partie: Partie }) {
   const journal = partie.journal;
 
@@ -1349,7 +1431,14 @@ function AnnoncesDuDebut({ partie }: { partie: Partie }) {
  * Le joueur ouvert depuis la table : son nom, puis chacun de ses tags en toutes lettres.
  * Affiché en tête de la fiche de sa carte (FicheCarte, prop `joueur`).
  */
-function BlocJoueur({ partie, joueur }: { partie: Partie; joueur: Joueur }) {
+function BlocJoueur({ partie, joueur, corriger }: {
+  partie: Partie;
+  joueur: Joueur;
+  /** Exécute une correction (par agir : elle est donc annulable), puis ferme la fiche. */
+  corriger: (action: () => void, defait: string) => void;
+}) {
+  const estMaire = partie.aTag(joueur, "maire");
+  const maireActuel = partie.joueursAvecTag("maire")[0];
   return (
     <div className="fiche-joueur">
       <div className="fiche-joueur-entete">
@@ -1370,6 +1459,31 @@ function BlocJoueur({ partie, joueur }: { partie: Partie; joueur: Joueur }) {
             );
           })}
         </ul>
+      )}
+
+      {/* Les corrections de l'oracle : hors des règles, sans effet en chaîne (voir Partie.retirerDuJeu).
+          Après la fin de la partie, elles n'ont plus de sens. */}
+      {partie.phase !== "fin" && (
+        <div className="fiche-corrections">
+          <h3>Corrections de l'oracle</h3>
+          <p className="aide">Hors des règles, sans effet en chaîne. « ↶ Annuler » les défait.</p>
+          <div className="actions">
+            {joueur.vivant ? (
+              <button className="bouton" onClick={() => corriger(() => partie.retirerDuJeu(joueur.id), `${joueur.nom} revient en jeu`)}>
+                ⚰️ Retirer de la partie
+              </button>
+            ) : (
+              <button className="bouton" onClick={() => corriger(() => partie.ramenerEnJeu(joueur.id), `${joueur.nom} est de nouveau hors jeu`)}>
+                ✨ Ramener en jeu
+              </button>
+            )}
+            {joueur.vivant && !estMaire && (
+              <button className="bouton" onClick={() => corriger(() => partie.nommerMaire(joueur.id), `${joueur.nom} n'est plus maire${maireActuel ? `, l'écharpe revient à ${maireActuel.nom}` : ""}`)}>
+                🎖️ Nommer maire
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
