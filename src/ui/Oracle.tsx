@@ -46,6 +46,7 @@ export function Oracle() {
             <li><strong>Une option sans cible</strong> (« Rester Fée », « Ne rien faire ») se joue d'un seul toucher.</li>
             <li><strong>Une option qui vise quelqu'un</strong> : touchez l'option, puis le ou les sièges sur la table. Le grand bouton dit l'action (« Protéger : Jules ») : touchez-le pour valider.</li>
             <li>Quand une carte n'a qu'une option (Salvateur, loups…), elle est déjà choisie : touchez directement le siège.</li>
+            <li>Plus de trois options (les vents de la Quena…) : choisissez dans la liste, puis touchez « Valider ».</li>
             <li>Le <strong>✕</strong> sur l'option choisie fait revenir les autres options et « Passer ».</li>
             <li><strong>Passer</strong> : la carte ne fait rien cette nuit. Les décisions urgentes (le tir du Chasseur…) n'ont pas de « Passer » : elles proposent leur propre « non ».</li>
             <li>Les messages verrouillés 🔒 sont pour un seul joueur : chuchotez-les ou montrez-les-lui.</li>
@@ -61,7 +62,7 @@ export function Oracle() {
             <li><strong>Élection et vote</strong> se font en deux temps : touchez un siège pour le désigner, puis le bouton pour confirmer. Un doigt qui glisse n'élimine donc personne. « Personne n'est éliminé » existe aussi.</li>
             <li>Un siège qui ne se touche pas au vote est protégé (totem, asile du temple, garde…) : le panneau dit pourquoi.</li>
             <li><strong>Le minuteur du débat</strong> : pause, −1 min, +1 min.</li>
-            <li><strong>Les événements</strong> : « Un autre » en tire un autre, « Passer (Inti rayonne) » n'en joue aucun. Certains ont leur propre écran : à la roulotte, vous pouvez relancer la bille en secret avant d'accepter ; au khipu maudit, touchez chaque nombre que le village récite juste.</li>
+            <li><strong>Les événements</strong> : le titre de l'événement tiré est une liste, pour en choisir un vous-même. « Un autre » en tire un autre, « Passer (Inti rayonne) » n'en joue aucun. Un événement où le maire désigne quelqu'un ne montre ses choix qu'après « Valider l'événement », et ne se change plus ensuite. Certains ont leur propre écran : à la roulotte, vous pouvez relancer la bille en secret avant d'accepter ; au khipu maudit, touchez chaque nombre que le village récite juste.</li>
           </ul>
         </div>
       </section>

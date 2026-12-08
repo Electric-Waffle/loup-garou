@@ -461,7 +461,9 @@ export class Partie {
     const evenement = this.evenement;
     // Le maire, sauf si l'événement désigne un autre acteur (un loup mort pour la roulotte maléfique).
     const acteur = evenement?.acteur ? evenement.acteur(this) : this.joueursAvecTag("maire")[0];
-    if (!evenement?.decision || this.evenementApplique || !acteur) return undefined;
+    // POURQUOI attendre evenementEntame : l'oracle lit d'abord l'événement et peut en changer ; ses choix
+    // n'apparaissent qu'une fois l'événement validé (appliquerEvenement), et il ne se remplace plus.
+    if (!evenement?.decision || this.evenementApplique || !this.evenementEntame || !acteur) return undefined;
     return {
       alias: evenement.alias,
       titre: evenement.titre,
@@ -974,17 +976,31 @@ export class Partie {
     this.choisirEvenement(this.tirerEvenement(this.evenement?.alias));
   }
 
+  /** L'oracle choisit lui-même l'événement du jour, parmi evenementsPossibles(). */
+  choisirLEvenement(alias: string): void {
+    this.verifierRemplacable();
+    const evenement = this.evenementsPossibles().find(e => e.alias === alias);
+    if (!evenement) throw new Error(`Événement impossible aujourd'hui : ${alias}`);
+    this.choisirEvenement(evenement);
+  }
+
   /** « Passer » : Soleil, il ne se passe rien. */
   passerEvenement(): void {
     this.verifierRemplacable();
     this.choisirEvenement(EVENEMENTS.soleil);
   }
 
-  /** Valide un événement SANS choix (Caravane de lamas, Sablier, animations) : son effet a lieu maintenant. */
+  /**
+   * « Valider l'événement ». Sans choix (Caravane de lamas, Sablier, animations) : son effet a lieu maintenant.
+   * Avec choix : il est entamé (plus de « Un autre ») et sa décision apparaît (decisionDeLEvenement).
+   */
   appliquerEvenement(): void {
     const evenement = this.evenement;
     if (!evenement || this.evenementApplique) return;
-    if (evenement.decision) throw new Error("Cet événement attend que le maire désigne quelqu'un.");
+    if (evenement.decision) {
+      this.evenementEntame = true;
+      return;
+    }
     appliquerResultat(this, evenement.appliquer?.(this), `evenement:${evenement.alias}`);
     this.evenementApplique = true;
     appliquerResultat(this, this.relique.apresEvenement?.(this, evenement), `relique:${this.relique.alias}`);
@@ -993,8 +1009,14 @@ export class Partie {
   private tirerEvenement(exclure?: string): Evenement | undefined {
     // Après la mort de l'oracle (apocalypse), plus aucun événement que le Soleil.
     if (this.etatEvenements.apocalypse) return EVENEMENTS.soleil;
-    const retires = [exclure, ...(this.relique.evenementsRetires ?? [])];
-    return this.auHasard(LISTE_EVENEMENTS.filter(e => !retires.includes(e.alias) && e.possible?.(this) !== false));
+    return this.auHasard(this.evenementsPossibles().filter(e => e.alias !== exclure));
+  }
+
+  /** Les événements que le tirage peut donner aujourd'hui, et que l'oracle peut choisir à la main. */
+  evenementsPossibles(): Evenement[] {
+    if (this.etatEvenements.apocalypse) return [EVENEMENTS.soleil];
+    const retires = this.relique.evenementsRetires ?? [];
+    return LISTE_EVENEMENTS.filter(e => !retires.includes(e.alias) && e.possible?.(this) !== false);
   }
 
   private choisirEvenement(evenement: Evenement | undefined): void {

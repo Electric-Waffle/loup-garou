@@ -1281,8 +1281,8 @@ function jourAvecEvenement(roles: string[], alias: string, cible?: string): Part
   p.suiteDeLAube();
   p.elire("j1");
   p.ouvrirEvenement(alias);
+  p.appliquerEvenement(); // avec choix : ses options apparaissent ; sans choix : son effet a lieu
   if (cible) p.jouer({ id: "designer", cibles: [cible] });
-  else p.appliquerEvenement();
   return p;
 }
 
@@ -1295,6 +1295,8 @@ test("Événement avec choix : le maire désigne, mais jamais lui-même", () => 
   p.suiteDeLAube();
   p.elire("j1");
   p.ouvrirEvenement("sauf-conduit");
+  assert.equal(p.decisionCourante(), undefined, "ses choix n'apparaissent qu'une fois l'événement validé");
+  p.appliquerEvenement();
 
   const courante = p.decisionCourante();
   assert.equal(courante?.evenement, true);
@@ -1303,9 +1305,17 @@ test("Événement avec choix : le maire désigne, mais jamais lui-même", () => 
   const cibles = p.ciblesPossibles("un_autre", courante?.moi, courante?.porteurs).map(j => j.id);
   assert.ok(!cibles.includes("j1"));
 
-  // « Passer » sur la décision d'un événement : Soleil.
-  p.passer();
-  assert.equal(p.evenement?.alias, "soleil");
+  // Validé, il ne se remplace plus : « Un autre » et « Passer (Inti rayonne) » sont avant la validation.
+  assert.throws(() => p.autreEvenement(), /commencé/);
+});
+
+test("Événement : l'oracle peut choisir lui-même l'événement du jour, parmi ceux possibles", () => {
+  const p = jourAvecMaire();
+  p.ouvrirEvenement("benediction");
+  p.choisirLEvenement("sauf-conduit");
+  assert.equal(p.evenement?.alias, "sauf-conduit");
+  assert.ok(!p.evenementsPossibles().some(e => e.alias === "roulotte-malefique"), "sans loup mort, pas de roulotte maléfique");
+  assert.throws(() => p.choisirLEvenement("roulotte-malefique"), /impossible/);
 });
 
 test("Sauf-conduit : refusé au vote, même pour le second vote d'une plaidoirie", () => {
@@ -1336,6 +1346,7 @@ test("Bénédiction : protégé comme par le Salvateur, même s'il l'avait été
   p.suiteDeLAube();
   p.elire("j1");
   p.ouvrirEvenement("benediction");
+  p.appliquerEvenement();
   p.jouer({ id: "designer", cibles: ["j2"] });
   assert.ok(p.aTagDe(p.joueur("j2"), "protege", "salvateur"));
   assert.ok(!p.aTag(p.joueur("j2"), "protege_hier"));
@@ -2436,6 +2447,7 @@ function jourSurLEvenement(alias: string, aleatoire: () => number, roles = SIMPL
   p.suiteDeLAube();
   p.elire("j1");
   p.ouvrirEvenement(alias);
+  p.appliquerEvenement(); // la roulotte a des choix : ils apparaissent
   return p;
 }
 
@@ -2948,6 +2960,7 @@ test("Coupe de kakaw : le maire et la personne qu'il désigne deviennent amoureu
   p.suiteDeLAube();
   p.elire("j1");
   p.ouvrirEvenement("coupe-de-chocolat");
+  p.appliquerEvenement();
   p.jouer({ id: "offrir", cibles: ["j3"] });
   assert.deepEqual(p.joueursAvecTag("amoureux").map(j => j.id), ["j1", "j3"]);
   assert.ok(infosDe(p).some(t => t.includes("J1 et J3 partagent la coupe")));

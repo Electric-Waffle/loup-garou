@@ -307,12 +307,14 @@ export function PartieVue({
   // Combien de cibles l'option choisie demande (0 si aucune option).
   // option?.cible : si option est null, l'expression vaut undefined, et nbCibles(undefined) = 0.
   const attendu = nbCibles(option?.cible);
+  // Plus de 3 options : une liste déroulante au lieu d'une pile de boutons (voir le pied de la décision).
+  const enListe = (courante?.decision.choix.length ?? 0) > 3;
   // Le bouton Valider dit ce qu'il reste à faire, puis redit le choix (« Valider : Bob + Chloé »).
   // POURQUOI : au téléphone, c'est la seule consigne affichée (voir le pied de la décision).
   const ciblesManquantes = attendu - cibles.length;
   const nomsDesCibles = cibles.map(id => partie.joueur(id).nom).join(" + ");
   // Le verbe de l'option (« Tirer : Karim ») : au téléphone, le bouton de l'option peut être caché (voir pied-ciblage).
-  let libelleValider = `${option?.label ?? "Valider"} : ${nomsDesCibles}`;
+  let libelleValider = attendu > 0 ? `${option?.label ?? "Valider"} : ${nomsDesCibles}` : `Valider « ${option?.label} »`;
   if (ciblesManquantes > 0) {
     libelleValider = ciblesManquantes === 2 ? "Touche deux joueurs sur la table" : "Touche un joueur sur la table";
   }
@@ -630,7 +632,25 @@ export function PartieVue({
               <div className={option && attendu > 0 ? "panneau-pied pied-ciblage" : "panneau-pied"}>
                 {/* Les options proposées par role.decision(). */}
                 <div className={courante.decision.choix.length === 1 ? "actions option-unique" : "actions"}>
-                  {courante.decision.choix.map(optionProposee => {
+                  {/* Plus de 3 options (les vents de la Quena, les cartes du Loup savant) : une liste déroulante
+                      tient sur une ligne, là où une pile de boutons cachait le message de la carte au téléphone.
+                      POURQUOI choisir PUIS valider : une option sans cible se joue d'un toucher sur son bouton ;
+                      dans une liste, un doigt qui glisse jouerait la mauvaise. */}
+                  {enListe && (
+                    <select
+                      className="champ"
+                      aria-label="Choix"
+                      value={option?.id ?? ""}
+                      onChange={evenement => {
+                        setOption(courante.decision.choix.find(choix => choix.id === evenement.target.value) ?? null);
+                        setCibles([]);
+                      }}
+                    >
+                      <option value="" disabled>Choisir…</option>
+                      {courante.decision.choix.map(choix => <option key={choix.id} value={choix.id}>{choix.label}</option>)}
+                    </select>
+                  )}
+                  {!enListe && courante.decision.choix.map(optionProposee => {
                     const estChoisie = option?.id === optionProposee.id;
                     return (
                       <button
@@ -661,15 +681,15 @@ export function PartieVue({
                   )}
                 </div>
 
-                {/* Choix des cibles : seulement quand l'option choisie en demande. */}
-                {option && attendu > 0 && (
+                {/* Choix des cibles : seulement quand l'option choisie en demande (ou choisie dans la liste). */}
+                {option && (attendu > 0 || enListe) && (
                   <>
                     {/* Grand écran seulement : la consigne et la liste des joueurs. Au téléphone, la
                         table est juste au-dessus, et chaque ligne de plus dans le pied repoussait
                         Valider hors du panneau ; la consigne est alors portée par Valider lui-même. */}
-                    <p className="aide grand-ecran-seulement">
+                    {attendu > 0 && <p className="aide grand-ecran-seulement">
                       Choisis {attendu === 2 ? "deux joueurs" : "un joueur"} sur la table ou ici :
-                    </p>
+                    </p>}
                     <div className="actions grand-ecran-seulement">
                       {possibles.map(idJoueur => {
                         const estSelectionne = cibles.includes(idJoueur);
@@ -782,8 +802,9 @@ function EtapeDeJour({
     case "resultat_vote":
       return <RapportDesMorts partie={partie} agir={agir} />;
 
-    // FLUX : un événement AVEC choix s'affiche d'abord dans le panneau de décision (le maire désigne).
-    // On arrive ici pour un événement sans choix, ou une fois l'événement appliqué.
+    // FLUX : tout événement s'affiche d'abord ici : l'oracle le lit, en tire un autre ou le choisit dans la liste.
+    // « Valider l'événement » applique un événement sans choix ; un événement AVEC choix passe alors au panneau
+    // de décision (le maire désigne), et ne se remplace plus (partie.appliquerEvenement, evenementEntame).
     case "evenement": {
       const evenement = partie.evenement;
       const applique = partie.evenementApplique;
@@ -801,7 +822,23 @@ function EtapeDeJour({
             <div className="decision-carte">
               <Visuel src={evenement.image} nom={evenement.titre} taille={56} />
               <div>
-                <h3>{evenement.titre}</h3>
+                {/* Le titre EST la liste : l'oracle peut imposer l'événement de son choix au lieu du tirage
+                    (sauf la suite du Sablier, imposée). POURQUOI ici : au téléphone, une ligne de plus sous la
+                    description tombait derrière les boutons collés en bas du panneau. */}
+                {!applique && !evenement.force ? (
+                  <select
+                    className="champ"
+                    aria-label="Choisir l'événement"
+                    value={evenement.alias}
+                    onChange={changement => agir(() => partie.choisirLEvenement(changement.target.value))}
+                  >
+                    {partie.evenementsPossibles().map(possible => (
+                      <option key={possible.alias} value={possible.alias}>{possible.titre}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <h3>{evenement.titre}</h3>
+                )}
                 {!applique && <p className="aide">{evenement.description}</p>}
               </div>
             </div>
