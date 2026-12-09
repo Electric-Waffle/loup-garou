@@ -1,0 +1,26 @@
+
+référence
+    6 joueurs : 1L 93.6  2L 72.8   → 2 loups
+    7 joueurs : 1L 93.2  2L 78.0  3L 35.9   → 3 loups
+    8 joueurs : 1L 95.4  2L 80.1  3L 51.4   → 3 loups
+    9 joueurs : 1L 94.6  2L 82.4  3L 58.7  4L 24.2   → 3 loups
+   10 joueurs : 1L 95.9  2L 84.2  3L 64.8  4L 35.2   → 3 loups
+   11 joueurs : 1L 95.7  2L 84.7  3L 67.4  4L 43.1  5L 14.3   → 4 loups
+   12 joueurs : 1L 96.5  2L 88.1  3L 71.5  4L 49.4  5L 23.8   → 4 loups
+   13 joueurs : 1L 95.8  2L 86.0  3L 71.6  4L 52.5  5L 29.7   → 4 loups
+   14 joueurs : 1L 97.4  2L 89.0  3L 75.3  4L 57.5  5L 37.1   → 4 loups
+   15 joueurs : 1L 96.5  2L 88.1  3L 74.3  4L 59.5  5L 39.0   → 4 loups
+   16 joueurs : 1L 97.2  2L 90.2  3L 78.7  4L 64.0  5L 43.8   → 5 loups
+
+village méfiant
+    6 joueurs : 1L 91.0  2L 64.6   → 2 loups
+    7 joueurs : 1L 91.7  2L 71.6  3L 30.8   → 3 loups
+    8 joueurs : 1L 93.7  2L 73.8  3L 44.6   → 3 loups
+    9 joueurs : 1L 92.3  2L 76.0  3L 53.0  4L 20.7   → 3 loups
+   10 joueurs : 1L 94.1  2L 79.5  3L 59.0  4L 30.3   → 3 loups
+   11 joueurs : 1L 93.8  2L 79.9  3L 60.7  4L 37.6  5L 13.5   → 3 loups
+   12 joueurs : 1L 94.9  2L 84.0  3L 65.2  4L 42.8  5L 19.2   → 4 loups
+   13 joueurs : 1L 94.1  2L 81.5  3L 65.5  4L 44.7  5L 25.8   → 4 loups
+   14 joueurs : 1L 96.0  2L 85.1  3L 70.2  4L 49.2  5L 30.5   → 4 loups
+   15 joueurs : 1L 93.9  2L 82.6  3L 67.4  4L 49.4  5L 31.8   → 4 loups
+   16 joueurs : 1L 95.9  2L 87.1  3L 72.6  4L 55.3  5L 35.7   → 4 loups

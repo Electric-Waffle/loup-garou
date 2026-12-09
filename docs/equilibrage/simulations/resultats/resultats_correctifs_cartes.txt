@@ -1,0 +1,9 @@
+ancien           pas de catastrophe quand il est voté             A :  -4.8 →  -4.8 | B :  -5.6 →  +1.3
+marchand         fèves perdues s'il est dévoré                    A :  -8.9 →  +5.8 | B :  -1.9 →  +4.6
+loup-salamandre  une nuit sur deux                                A : -22.5 → -10.8 | B : -15.6 →  -7.6
+loup-salamandre  ne peut pas se protéger lui-même                 A : -22.5 → -12.3 | B : -15.6 →  -8.0
+fetard           la fête dure 2 nuits                             A :  -1.0 →  -2.0 | B :  +0.5 →  +1.9
+loup-demon       possession seulement avant le tour 3             A : -31.9 → -10.7 | B : -32.6 → -13.7
+skinwalker       Loup Blanc (une nuit sur deux, gagne seul)       A : -23.3 → -10.8 | B : -33.8 → -16.3 | victoires skinwalker (B) 26.4 → 6.7 %
+aberration       une nuit sur deux                                A : -16.9 → -10.1 | B : -29.9 → -19.0 | victoires aberration (B) 33.4 → 14.0 %
+cupidon          amoureux gagnants seulement derniers survivants  A : -12.3 → -10.4 | B :  -5.9 →  -3.7 | amoureux (B) 3.6 → 0.8 %
