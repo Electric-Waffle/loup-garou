@@ -696,6 +696,16 @@ button.siege:hover { border-color: var(--accent); }
 .regles { max-width: 760px; }
 .regles ul, .regles ol { padding-left: 1.2rem; line-height: 1.55; }
 .regles em { color: var(--accent); font-style: normal; font-family: var(--police-titres); }
+/* Page Oracle : le tableau des distributions à éviter. Des filets d'argile entre les lignes, l'en-tête
+   en or comme les titres. border-collapse: collapse : une seule bordure entre deux cellules, pas deux. */
+.tableau-oracle { width: 100%; border-collapse: collapse; margin-top: .6rem; font-size: .9rem; line-height: 1.45; }
+.tableau-oracle th {
+  text-align: left; font-family: var(--police-titres); font-weight: 400; color: var(--accent);
+  letter-spacing: .04em; padding: .4rem .5rem; border-bottom: 2px solid var(--accent-sombre);
+}
+.tableau-oracle td { padding: .55rem .5rem; border-bottom: 1px solid var(--bord); vertical-align: top; }
+/* Le résultat chiffré ressort : c'est lui qu'on cherche du regard. */
+.tableau-oracle td:nth-child(2) { color: #f0cf8a; }
 /* Fin du jeu : une carte par façon de gagner, rangées en COLONNES (effet « maçonnerie »).
    POURQUOI pas une grille (display: grid) : une grille aligne les cartes par LIGNES, et chaque ligne
    prend la hauteur de sa carte la plus haute : une carte longue laisse un trou sous ses voisines.
@@ -753,6 +763,25 @@ button.siege:hover { border-color: var(--accent); }
      à 1 : carré), puis 1,5 ou plus dès 13 (borné à 1,5). --nb-sieges est posé sur la table par Table.tsx. */
   .preparation > .table { order: -1; aspect-ratio: 1 / clamp(1, calc((var(--nb-sieges) - 12) * .5 + 1), 1.5); }
   .page { padding: 1rem; }
+
+  /* Tableau de la page Oracle au téléphone : quatre colonnes ne tiennent pas sur 390 px.
+     PATTERN : « tableau replié en cartes ». Chaque ligne devient un bloc, chaque cellule une ligne du bloc,
+     et l'en-tête masqué est remplacé par son texte, posé devant la cellule.
+     CONCEPT : attr(data-titre) lit l'attribut HTML de l'élément dans content. Le texte vient donc du JSX
+     (Oracle.tsx), pas du CSS : une colonne renommée là-bas l'est aussi ici.
+     ATTENTION : le <thead> est masqué visuellement, sans display: none, pour rester lisible par un lecteur
+     d'écran. Limite connue : certains navigateurs (Safari) oublient la sémantique de tableau quand ses
+     éléments passent en display: block. Les étiquettes posées par ::before, elles, sont lues. */
+  .tableau-oracle thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tableau-oracle, .tableau-oracle tbody, .tableau-oracle tr, .tableau-oracle td { display: block; }
+  .tableau-oracle tr { padding: .5rem 0; border-bottom: 1px solid var(--bord); }
+  .tableau-oracle td { border: 0; padding: .15rem 0; }
+  .tableau-oracle td::before {
+    content: attr(data-titre) " : "; color: var(--texte-doux); font-family: var(--police-titres); font-size: .85em;
+  }
+  /* La table elle-même sert de titre au bloc : pas d'étiquette, en gras. */
+  .tableau-oracle td:first-child { font-weight: 600; }
+  .tableau-oracle td:first-child::before { content: none; }
 
   /* En-tête sur une seule ligne : les onglets défilent de côté s'ils ne tiennent pas. */
   .barre { flex-wrap: nowrap; gap: .5rem; padding: .35rem .6rem .75rem; }

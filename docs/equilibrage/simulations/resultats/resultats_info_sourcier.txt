@@ -1,0 +1,5 @@
+8 joueurs, 2 non-villageois : candidats après réponse 2.00 ; P(toucher un ennemi en votant parmi eux) 57 % contre 29 % à l'aveugle (Voyante : 100 % sur sa cible si elle est ennemie, une nuit sur une)
+10 joueurs, 2 non-villageois : candidats après réponse 2.00 ; P(toucher un ennemi en votant parmi eux) 56 % contre 22 % à l'aveugle (Voyante : 100 % sur sa cible si elle est ennemie, une nuit sur une)
+10 joueurs, 3 non-villageois : candidats après réponse 2.00 ; P(toucher un ennemi en votant parmi eux) 60 % contre 33 % à l'aveugle (Voyante : 100 % sur sa cible si elle est ennemie, une nuit sur une)
+12 joueurs, 3 non-villageois : candidats après réponse 2.00 ; P(toucher un ennemi en votant parmi eux) 58 % contre 27 % à l'aveugle (Voyante : 100 % sur sa cible si elle est ennemie, une nuit sur une)
+14 joueurs, 4 non-villageois : candidats après réponse 2.00 ; P(toucher un ennemi en votant parmi eux) 59 % contre 31 % à l'aveugle (Voyante : 100 % sur sa cible si elle est ennemie, une nuit sur une)
