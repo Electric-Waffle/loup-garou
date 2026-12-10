@@ -23,7 +23,7 @@ const ratGarou: Role = {
   explication: [
     "Un Rat qui a rejoint la meute, ou une carte distribuée telle quelle.",
     "Il compte comme un loup pour la victoire, tant qu'il reste un vrai loup en vie.",
-    "Avec la meute, il suit l'option « Hybrides » de la préparation : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
+    "Avec la meute, il suit l'option « Hybrides » des Options : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
     "Éliminé par le vote du village, il contamine le maire, qui attrape la peste.",
     "Carte hybride : à sa mort, l'oracle annonce « Rat », sans jamais révéler le camp que le joueur avait choisi."
   ],

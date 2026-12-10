@@ -944,6 +944,9 @@ button.siege:hover { border-color: var(--accent); }
 /* ---------- Cinématique d'ouverture (Intro.tsx) ---------- */
 .intro { position: fixed; inset: 0; z-index: 100; background: #000; cursor: pointer; }
 .intro canvas { display: block; width: 100%; height: 100%; }
+/* Vignettage : les bords de l'image s'assombrissent, le regard va au centre. Il passe SOUS le voile
+   (qui vient après lui dans la page) : le fondu final vers le site reste uni, sans bords sombres. */
+.intro::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .5)); }
 .intro-voile { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .intro-passer { position: absolute; right: 16px; bottom: 16px; opacity: 0.8; }
 

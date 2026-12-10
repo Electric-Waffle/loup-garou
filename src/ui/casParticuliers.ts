@@ -477,7 +477,7 @@ export const CAS_PARTICULIERS: CasParticulier[] = [
     ],
     etapes: [
       { quoi: "Sa carte devient Prêtre impur, du camp des loups.", pourquoi: "Le choix « impur » lui donne le tag « devient »." },
-      { quoi: "Les loups le savent ou non selon l'option « Hybrides » : masqué, il ne se réveille pas avec eux.", pourquoi: "Toutes les cartes hybrides des loups suivent la même option de la préparation." },
+      { quoi: "Les loups le savent ou non selon l'option « Hybrides » : masqué, il ne se réveille pas avec eux.", pourquoi: "Toutes les cartes hybrides des loups suivent la même option des Options." },
       { quoi: "Il compte comme un loup : le village doit l'éliminer aussi pour gagner.", pourquoi: "La victoire compte les camps, et le sien est celui des loups." },
       { quoi: "Mort, il peut encore chuchoter au maire pour le tromper.", pourquoi: "Comme le Prêtre pur, mort, il garde les yeux ouverts le jour et les ferme la nuit." }
     ]

@@ -1,10 +1,10 @@
 /* =====================================================================================
- *  hybrides.ts — l'option « Hybrides » de la préparation
+ *  hybrides.ts — l'option « Hybrides » des Options
  * =====================================================================================
  *  Une carte hybride passée chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) est mauvaise,
  *  mais ce n'est pas un vrai loup. L'option dit comment elle vit avec la meute.
  *
- *  FLUX : Preparation.tsx (Donnees.hybrides) → App.tsx → OptionsPartie.hybrides → Partie.modeHybrides.
+ *  FLUX : Options.tsx (Donnees.hybrides) → App.tsx → OptionsPartie.hybrides → Partie.modeHybrides.
  *  Le moteur le lit à trois endroits :
  *    - Partie.porteursDe("loup") : qui se réveille avec la meute ;
  *    - aube.ts : sans vrai loup vivant, ils meurent à l'aube (sauf « frères de meute ») ;
@@ -12,7 +12,7 @@
  *  « Vote ou pas » ne se lit nulle part : le moteur ne compte pas les voix. La carte Loup-Garou rappelle
  *  seulement à l'oracle qui n'a pas voix au chapitre (Partie.hybridesSansVoix).
  *
- *  POURQUOI des données et pas un switch dans l'interface : la liste de Préparer et la page Explications
+ *  POURQUOI des données et pas un switch dans l'interface : la liste des Options et la page Explications
  *  lisent la même description. Un seul texte à tenir à jour.
  * ===================================================================================== */
 

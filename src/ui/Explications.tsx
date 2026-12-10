@@ -239,7 +239,7 @@ function Regles() {
       </p>
       <h3>Le totem d'immunité (option)</h3>
       <p>
-        Case à cocher dans <em>Préparer</em>. La première nuit, l'oracle donne un totem à un joueur, qui le garde en
+        Case à cocher en haut des <em>Options</em>. La première nuit, l'oracle donne un totem à un joueur, qui le garde en
         secret, ou non. Avant chaque vote, le village ferme les yeux et le détenteur dit à l'oracle s'il l'utilise.
         Le village rouvre ensuite les yeux : si le totem a été utilisé, tout le monde le sait, toutes les voix contre
         lui sont annulées pour ce vote, et le totem disparaît. Un totem inutilisé reste valable pour les votes suivants.
@@ -254,7 +254,7 @@ function Regles() {
       <h3>Les hybrides des loups (option)</h3>
       <p>
         Une carte hybride passée chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) compte comme un loup,
-        mais ce n'est pas un vrai loup. Une liste dans <em>Préparer</em> choisit comment elle vit avec la meute :
+        mais ce n'est pas un vrai loup. Une liste en haut des <em>Options</em> choisit comment elle vit avec la meute :
       </p>
       <ul>
         {MODES_HYBRIDES.map(mode => <li key={mode.mode}><strong>{mode.titre}</strong> : {mode.description}</li>)}

@@ -23,7 +23,7 @@ const alux: Role = {
     "Une Fée qui a choisi les loups la première nuit, ou une carte distribuée telle quelle.",
     "À partir de la nuit 2, il est appelé le tout premier (rang 10) et enchante un joueur, exactement comme la Fée : sa carte ne fait rien de la nuit, et ses réactions (tir du Chasseur, choix du Rat) n'ont pas lieu.",
     "Il compte comme un loup pour la victoire, tant qu'il reste un vrai loup en vie.",
-    "Avec la meute, il suit l'option « Hybrides » de la préparation : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
+    "Avec la meute, il suit l'option « Hybrides » des Options : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
     "Carte hybride : à sa mort, l'oracle annonce « Fée », sans jamais révéler le camp que le joueur avait choisi."
   ],
   conseil: [

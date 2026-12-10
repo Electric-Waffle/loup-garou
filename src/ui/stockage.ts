@@ -81,6 +81,17 @@ export function cartesActives(donnees: Donnees): string[] {
 }
 
 /**
+ * Les loups que la relique impose (Bâton d'or : le Loup voyante) et qu'aucun joueur assis n'a reçus.
+ * Options s'en sert quand on change de relique (la distribution est alors à refaire), Préparer pour
+ * savoir si la partie peut être lancée.
+ * @param aliasRelique la relique à tester : par défaut celle des réglages, une autre avant de la choisir
+ */
+export function loupsManquants(donnees: Donnees, aliasRelique = donnees.relique): string[] {
+  const imposes = RELIQUES[aliasRelique]?.loupsImposes ?? [];
+  return imposes.filter(carte => !donnees.table.some(idJoueur => donnees.distribution[idJoueur] === carte));
+}
+
+/**
  * Nom de l'entrée dans le localStorage.
  * POURQUOI le suffixe ":v1" : si un jour la forme de Donnees change au point que les
  * anciennes données deviennent illisibles, il suffira de passer à ":v2" pour repartir

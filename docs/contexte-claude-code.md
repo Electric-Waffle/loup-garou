@@ -64,13 +64,15 @@ Un site **local, en full JavaScript / TypeScript**, pour **préparer et animer d
 - **Stockage actuel** : `localStorage`, via un seul fichier, `src/ui/stockage.ts`. **Prévu plus tard** : une API Express + SQLite qui remplacera uniquement `charger()` et `sauver()`. Attention : ces fonctions deviendront asynchrones.
 
 ### Deux pages
-1. **Options** : pour chaque carte, on peut modifier **seulement** le titre, l'image et l'activation. On gère aussi les joueurs (nom, image).
-2. **Préparer** :
+1. **Options** :
+   - tout en haut, les **réglages de la partie** (section « Partie ») : durée du débat, relique, hybrides des loups, cartes fantômes, totem, fiche de la carte au clic. Chacun passe par le composant `Reglage` (`src/ui/Reglage.tsx`) ;
+   - pour chaque carte, on peut modifier **seulement** le titre, l'image et l'activation ;
+   - les joueurs (nom, image).
+2. **Préparer** (rien d'autre, à la demande de l'utilisateur) :
    - les joueurs présents autour d'une table ronde (échange de places par deux clics) ;
    - le **nombre de loups** ;
-   - la case **« cartes fantômes »** ;
-   - la distribution aléatoire des cartes activées : dans le camp des loups, loups spéciaux et Loups-Garous en proportion aléatoire ; un exemplaire de chaque autre rôle spécial ; complété par des villageois. Un bouton Redistribuer permet de recommencer ;
-   - la durée du débat, puis le lancement.
+   - la distribution aléatoire des cartes activées : dans le camp des loups, loups spéciaux et Loups-Garous en proportion aléatoire ; un exemplaire de chaque autre rôle spécial ; complété par des villageois. Un bouton Redistribuer permet de recommencer ; un appui long sur un siège donne une carte à la main ;
+   - le lancement.
 
 ### Le cycle d'une partie
 Nuit (les cartes une par une, par priorité) → aube (conséquences des tags, crochets `aube()` des rôles, rapport) → **élection du maire** (seulement s'il n'y a pas de maire vivant) → **événement** (tiré au hasard ; « Un autre », « Passer » = Soleil ; appliqué seulement à la validation) → débat (minuteur, dont la durée peut venir de l'événement) → vote → résultat du vote → nuit suivante.
@@ -323,7 +325,7 @@ Tirés après l'élection du maire. L'oracle peut demander « Un autre » ou « 
 
 **Khipu maudit** (`demon-des-nombres`) : `appliquer()` tire la liste (`etatDuJour.khipu`, 2 à 3,5 nombres par vivant) et l'annonce ; `remplaceLeVote.lancer` ouvre la pseudo-carte `khipu` (`ALIAS_RECITATION`) : « juste » → `consulterLeTotem()` puis le vote, « faux » → `conclureUnJeuDuVote(undefined)`. `Evenement.remplaceLeVote` = `{ bouton, lancer(partie) }`.
 
-**Pseudo-cartes** (`ALIAS_TOTEM_DON`, `ALIAS_TOTEM`, `ALIAS_POUVOIR_DU_VOTE` dans `partie.ts`) : décisions URGENTES qui ne sont ni un rôle ni la relique, reconnues par `decisionCourante()` / `jouer()` avant `ROLES`. **Totem d'immunité** (option de Préparer, `Donnees.totem` → `OptionsPartie.totem`) : la nuit 1 l'oracle donne le tag `totem` ; `ouvrirPhaseDeVote()` (le premier vote, un revote, un vote relancé) consulte le détenteur ; « utiliser » retire `totem`, donne `immunise` (expire à l'aube), annonce publique ; `voter()` refuse un `immunise` et son siège n'est pas cliquable.
+**Pseudo-cartes** (`ALIAS_TOTEM_DON`, `ALIAS_TOTEM`, `ALIAS_POUVOIR_DU_VOTE` dans `partie.ts`) : décisions URGENTES qui ne sont ni un rôle ni la relique, reconnues par `decisionCourante()` / `jouer()` avant `ROLES`. **Totem d'immunité** (option en haut des Options, `Donnees.totem` → `OptionsPartie.totem`) : la nuit 1 l'oracle donne le tag `totem` ; `ouvrirPhaseDeVote()` (le premier vote, un revote, un vote relancé) consulte le détenteur ; « utiliser » retire `totem`, donne `immunise` (expire à l'aube), annonce publique ; `voter()` refuse un `immunise` et son siège n'est pas cliquable.
 
 ### Les reliques (`src/moteur/reliques/`, un fichier chacune)
 Un modificateur de partie, choisi à la préparation (une seule par partie, `Partie.relique`, état dans `Partie.etatRelique`). Lore : le camp qui a perdu la partie précédente offre une relique à l'autre. Le Pyramide de Chichén Itzá (défaut) ne fait rien : la partie a toujours une relique, le moteur ne teste jamais « s'il y en a une ».
@@ -348,11 +350,11 @@ Un modificateur de partie, choisi à la préparation (une seule par partie, `Par
 - **Masque de Hun Batz** : `debut()` lit `Role.camp` de la table et annonce les cartes hors du village (nombre par carte, jamais qui). `AnnoncesDuDebut` (PartieVue) la rappelle à l'oracle tant qu'aucune carte n'a joué à la nuit 1.
 - **Boussole de Xibalba** : nuits paires, si un mort du camp des loups ET un du camp du village existent. Temps 1 : l'oracle indique le gagnant du pierre-feuille-ciseaux ; temps 2 : le gagnant désigne un vivant, annoncé au matin sans son camp. État : `etatRelique.boussole`.
 - **Domaine des ombres** (animation) : `separation()` fixe le côté de chaque joueur d'après sa place (impair : le siège 0, en haut, est scindé ; pair : moitié-moitié) ; `droitsDuJour()` alterne qui parle et qui vote selon `partie.tour`. `<Table trait>` dessine le trait et DÉCALE les sièges d'un demi-siège quand leur nombre est pair (aucun siège sur le trait) : la règle de `cotesDeTable()` et `decalageDuTrait()` (Table.tsx) vont ensemble. Rappels : `rappelsDuDebat()` / `rappelsDuVote()`, pastilles 💬 / 🗳️ sur les sièges. Le moteur n'impose rien.
-- **Bâton d'or de Manco Cápac** (`baton-de-manco-capac`) : `loupsImposes: ["loup-voyante"]`. `composer(…, aleatoire, loupsImposes)` les place d'abord parmi les `nbLoups` (même non activés : Préparer les ajoute à `actifs`). Choisir la relique vide la distribution s'il manque le loup imposé ; « Lancer » refuse tant qu'il manque (carte retirée à la main).
+- **Bâton d'or de Manco Cápac** (`baton-de-manco-capac`) : `loupsImposes: ["loup-voyante"]`. `composer(…, aleatoire, loupsImposes)` les place d'abord parmi les `nbLoups` (même non activés : Préparer les ajoute à `actifs`). Choisir la relique (Options) vide la distribution s'il manque le loup imposé (`loupsManquants()`, stockage.ts) ; « Lancer » refuse tant qu'il manque (carte retirée à la main).
 - **Codex de Maní** (`codex-de-mani`) : le rapport de l'aube / résultat du vote écrit « carte non révélée » ; Fêtard et Loup barbare testent `partie.relique.cacheLesMorts` ; Chasse du puma, Balance, Jugement d'Inti retirés du tirage.
 - **Quena de Wayra** (`quena-de-wayra`) : `apresCarte("loup")` → décision urgente OBLIGATOIRE, un vent par zone restante (4 au total). Zone du siège i sur n : `VENTS[floor((8i + n) / 2n) % 4]` (diagonales ; un siège pile sur un axe va à la zone suivante, sens horaire ; 2 par zone à 8). Tag `vent` (expire `aube_suivante`) : `voter()` refuse, siège non cliquable, `INOFFENSIFS` du Conquistador ; annoncé au vote (`rappelsDuVote`, `etatRelique.tourDuVent`). Les diagonales ne sont PAS dessinées sur la table (la table de jeu au téléphone n'est pas carrée).
 - Ajouter une relique : un fichier, `LISTE_RELIQUES` dans `reliques/index.ts`, une `explication`, un test dans `scenario.test.ts`. Un tag nouveau : un libellé dans `TAGS` (`libelles.ts`).
-- Interface : un `<select>` dans Préparer (`Donnees.relique`), la relique rappelée dans « Tour N · 💧 », la page Explications (section Reliques) et l'écran de fin, qui rappelle le lore.
+- Interface : un `<select>` en haut des Options (`Donnees.relique`), la relique rappelée dans « Tour N · 💧 », la page Explications (section Reliques) et l'écran de fin, qui rappelle le lore.
 - **Page Oracle** (`ui/Oracle.tsx`) : le tutoriel de l'oracle (gestes, boutons, corrections). Les autres pages n'expliquent plus les gestes (appui long, échange de places) : c'est ici qu'on les documente.
 
 ## 6. Le cas d'étude de référence
@@ -374,7 +376,7 @@ Un modificateur de partie, choisi à la préparation (une seule par partie, `Par
   - `PartieVue.tsx` connaît `pretre`.
 - **Code copié volontairement** : `contaminerLeMaire` (Rat et Rat-garou), la logique « sonder » (Voyante et Loup voyante). Une correction est à reporter dans les deux fichiers.
 - Le `useEffect([cle])` de `PartieVue` pourrait être remplacé par la prop `key` sur un sous-composant (amélioration possible). Il choisit aussi d'office l'option d'une décision qui n'en a qu'une et qui vise quelqu'un ; retoucher l'option choisie la retire.
-- **Téléphone** (mesuré à 393 × 760, le plus petit cas du Poco X8) : panneau à hauteur fixe (45 %) ; en ciblage, `.pied-ciblage` met l'option choisie (ou « Passer » si l'option est unique) à côté du bouton de validation, qui porte le verbe (« Tirer : Karim ») ; sièges étroits (`@container siege`, ≤ 64 px de contenu) : image de la carte seule, prénom en entier. Préparer : disque réduit comme en partie, table carrée jusqu'à 12 joueurs puis 1,5 fois plus haute ; chaque réglage passe par le composant `Reglage` (titre, contrôle à droite, aide dessous).
+- **Téléphone** (mesuré à 393 × 760, le plus petit cas du Poco X8) : panneau à hauteur fixe (45 %) ; en ciblage, `.pied-ciblage` met l'option choisie (ou « Passer » si l'option est unique) à côté du bouton de validation, qui porte le verbe (« Tirer : Karim ») ; sièges étroits (`@container siege`, ≤ 64 px de contenu) : image de la carte seule, prénom en entier. Préparer : disque réduit comme en partie, table carrée jusqu'à 12 joueurs puis 1,5 fois plus haute ; les réglages de la partie sont dans Options, chacun via le composant `Reglage` (titre, contrôle à droite, aide dessous).
 - `distribution.ts` importe le registre des rôles pour connaître leur camp.
 
 ---

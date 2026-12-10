@@ -122,7 +122,7 @@ export class Partie {
    * ATTENTION : assignée AVANT les crochets debut() des rôles, car donnerTag() l'interroge déjà.
    */
   relique: Relique;
-  /** L'option « Hybrides » de la préparation : voir hybrides.ts. */
+  /** L'option « Hybrides » (page Options) : voir hybrides.ts. */
   modeHybrides: ModeHybrides;
   /** Ce que la relique retient d'un tour à l'autre (première victime déjà prise, larme utilisée…). */
   etatRelique: Record<string, any> = {};

@@ -20,6 +20,7 @@ export function Oracle() {
         <div className="regles">
           <h3>Options</h3>
           <ul>
+            <li>Tout en haut, les réglages de la partie : durée du débat, relique, hybrides des loups, cartes fantômes, totem. Traditionnellement, le camp qui a perdu la partie précédente offre une relique à l'autre camp.</li>
             <li>Ajoutez les joueurs de la soirée, avec une photo si vous voulez.</li>
             <li>Activez les cartes que vous voulez voir en jeu. Vous pouvez renommer une carte ou changer son image.</li>
           </ul>
@@ -29,7 +30,6 @@ export function Oracle() {
             <li><strong>Touchez deux sièges</strong> l'un après l'autre : les deux joueurs échangent leur place. Placez-les comme ils sont assis en vrai.</li>
             <li><strong>Distribuer</strong> tire les cartes au hasard, en respectant le nombre de loups. Changer ce nombre efface la distribution.</li>
             <li><strong>Appui long (2 secondes)</strong> sur un siège, ou clic droit à la souris : choisissez vous-même la carte de ce joueur, parmi celles qui ne sont pas encore distribuées.</li>
-            <li>Choisissez la relique de la partie : traditionnellement, le camp qui a perdu la partie précédente en offre une à l'autre camp.</li>
             <li><strong>Lancer la partie</strong> reste collé en bas de l'écran : il dit ce qui manque tant qu'il est grisé.</li>
           </ul>
         </div>

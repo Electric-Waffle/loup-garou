@@ -2,12 +2,13 @@
  *  Preparation.tsx — la page "Préparer" : qui joue, où, avec quelle carte
  * =====================================================================================
  *
- *  Ce qu'on peut faire ici :
+ *  Ce qu'on peut faire ici, et rien d'autre :
  *    1. cocher les joueurs présents (ils s'assoient à la table, ou la quittent) ;
  *    2. échanger deux joueurs de place, en cliquant sur leurs deux sièges ;
- *    3. distribuer les cartes au hasard (ou redistribuer) ;
- *    4. régler la partie (débat, relique, hybrides, totem…) : chaque réglage passe par <Reglage> ;
+ *    3. choisir le nombre de loups ;
+ *    4. distribuer les cartes au hasard (ou redistribuer), ou donner une carte à la main (appui long) ;
  *    5. lancer la partie (fonction lancer() de App.tsx).
+ *  Les réglages de la partie (débat, relique, hybrides, totem…) sont en haut de la page Options.
  *
  *  Les réglages viennent de App.tsx (`donnees`) et les changements lui sont demandés via
  *  `modifier`, exactement comme dans Options.tsx. La page n'a que deux états à elle :
@@ -21,14 +22,14 @@
  *  coût de ce recalcul est négligeable (sinon, on utiliserait useMemo).
  * ===================================================================================== */
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { distribuer } from "../moteur/distribution";
-import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
-import { LISTE_RELIQUES, RELIQUES } from "../moteur/reliques";
+import { RELIQUES } from "../moteur/reliques";
 import { ROLES } from "../moteur/roles";
 import { LIBELLES_CAMPS } from "./libelles";
 import { Modale } from "./Modale";
-import { cartesActives, type Donnees } from "./stockage";
+import { Reglage } from "./Reglage";
+import { cartesActives, loupsManquants, type Donnees } from "./stockage";
 import { Table, type Siege } from "./Table";
 import { Visuel } from "./Visuel";
 
@@ -90,7 +91,7 @@ export function Preparation({
   const auMoinsUnJoueur = table.length > 0;
   const chacunASaCarte = table.every(idJoueur => Boolean(donnees.distribution[idJoueur]));
   // ATTENTION : une carte donnée à la main (appui long) peut retirer le loup imposé : on le revérifie ici.
-  const manquants = loupsManquants(donnees.relique);
+  const manquants = loupsManquants(donnees);
   const distributionValide = auMoinsUnJoueur && chacunASaCarte && manquants.length === 0;
 
   /* -----------------------------------------------------------------------------------
@@ -197,20 +198,6 @@ export function Preparation({
     setIdDuMenu(null);
   }
 
-  /** Les loups imposés par cette relique que personne n'a reçus dans la distribution actuelle. */
-  function loupsManquants(aliasRelique: string): string[] {
-    const imposes = RELIQUES[aliasRelique]?.loupsImposes ?? [];
-    return imposes.filter(carte => !table.some(idJoueur => donnees.distribution[idJoueur] === carte));
-  }
-
-  /** Liste "Relique". */
-  function changerRelique(aliasRelique: string) {
-    // POURQUOI vider la distribution si un loup imposé y manque : comme pour le nombre de loups, elle ne
-    // respecte plus la règle. « Distribuer » le mettra d'office (voir loupsImposes dans distribution.ts).
-    const distribution = loupsManquants(aliasRelique).length ? {} : donnees.distribution;
-    modifier({ ...donnees, relique: aliasRelique, distribution });
-  }
-
   /** Bouton "Distribuer les cartes" / "Redistribuer". */
   function lancerDistribution() {
     // POURQUOI un try/catch : le moteur lève une Error si la distribution est impossible
@@ -228,19 +215,10 @@ export function Preparation({
     }
   }
 
-  /** Champ "Débat (minutes)". */
-  function changerDureeDebat(texteSaisi: string) {
-    // Un <input type="number"> donne quand même du TEXTE. Number("") vaut 0 et
-    // Number("abc") vaut NaN : dans les deux cas, "|| 1" donne 1.
-    const nombreSaisi = Number(texteSaisi) || 1;
-    // Et jamais moins d'une minute (un nombre négatif saisi au clavier, par exemple).
-    const duree = Math.max(1, nombreSaisi);
-    modifier({ ...donnees, dureeDebat: duree });
-  }
-
   /** Champ "Loups". */
   function changerNbLoups(texteSaisi: string) {
-    // Même lecture que la durée du débat : jamais moins d'un loup.
+    // Un <input type="number"> donne quand même du TEXTE : Number("") vaut 0, Number("abc") vaut NaN,
+    // et "|| 1" ramène les deux à 1. Jamais moins d'un loup.
     // Le maximum (moins de loups que de joueurs) est vérifié par le moteur à la distribution.
     const nombreSaisi = Number(texteSaisi) || 1;
     const nbLoups = Math.max(1, nombreSaisi);
@@ -291,7 +269,7 @@ export function Preparation({
 
   return (
     <div className="page preparation">
-      {/* Trois sections, dans l'ordre où l'oracle s'en sert : qui est là, les cartes, les réglages de la partie. */}
+      {/* Deux sections, dans l'ordre où l'oracle s'en sert : qui est là, puis les cartes. */}
       <aside className="panneau">
         <h2>Qui joue ?</h2>
         <ul className="liste-cochable">
@@ -328,88 +306,11 @@ export function Preparation({
         </button>
         {erreur && <p className="erreur">{erreur}</p>}
 
-        <h2>Réglages</h2>
-        <Reglage titre="Débat (minutes)">
-          <input
-            className="champ champ-court"
-            type="number"
-            min={1}
-            max={20}
-            value={donnees.dureeDebat}
-            onChange={evenement => changerDureeDebat(evenement.target.value)}
-          />
-        </Reglage>
-
-        {/* La relique de la partie : un modificateur qui avantage un camp. Lore : le camp qui a PERDU
-            la partie précédente en reçoit une pour aider l'autre camp à la suivante. */}
-        <Reglage
-          titre="Relique"
-          aide={`${RELIQUES[donnees.relique]?.description ?? ""} Le camp qui a perdu la partie précédente offre une relique à l'autre camp.`}
-        >
-          <select
-            className="champ"
-            value={donnees.relique}
-            onChange={evenement => changerRelique(evenement.target.value)}
-          >
-            {/* Un optgroup par camp avantagé. LISTE_RELIQUES est déjà rangée : village d'abord. */}
-            {(["village", "loups"] as const).map(camp => (
-              <optgroup key={camp} label={camp === "village" ? "Aide le village" : "Aide les loups"}>
-                {LISTE_RELIQUES.filter(relique => relique.camp === camp).map(relique => (
-                  <option key={relique.alias} value={relique.alias}>{relique.image} {relique.titre}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </Reglage>
-
-        {/* Option « Hybrides » : comment les cartes hybrides passées chez les loups vivent avec la meute
-            (voir moteur/hybrides.ts). La description du mode choisi s'affiche dessous. */}
-        <Reglage titre="Hybrides des loups" aide={MODES_HYBRIDES.find(mode => mode.mode === donnees.hybrides)?.description}>
-          <select
-            className="champ"
-            value={donnees.hybrides}
-            onChange={evenement => modifier({ ...donnees, hybrides: evenement.target.value as ModeHybrides })}
-          >
-            {MODES_HYBRIDES.map(mode => <option key={mode.mode} value={mode.mode}>{mode.titre}</option>)}
-          </select>
-        </Reglage>
-
-        <Reglage
-          titre="Cartes fantômes"
-          aide="Les cartes activées mais pas distribuées sont aussi appelées la nuit (seulement « Passer ») : personne ne sait lesquelles sont vraiment en jeu."
-        >
-          <input
-            type="checkbox"
-            checked={donnees.cartesFantomes}
-            onChange={evenement => modifier({ ...donnees, cartesFantomes: evenement.target.checked })}
-          />
-        </Reglage>
-
-        <Reglage
-          titre="Totem d'immunité 🗿"
-          aide="La première nuit, l'oracle le donne à un joueur. Avant un vote, il peut s'en servir une fois pour annuler toutes les voix contre lui."
-        >
-          <input
-            type="checkbox"
-            checked={donnees.totem}
-            onChange={evenement => modifier({ ...donnees, totem: evenement.target.checked })}
-          />
-        </Reglage>
-
-        {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
-        <Reglage titre="Fiche de la carte au clic sur un joueur">
-          <input
-            type="checkbox"
-            checked={donnees.ficheAuClic}
-            onChange={evenement => modifier({ ...donnees, ficheAuClic: evenement.target.checked })}
-          />
-        </Reglage>
-
         {/* POURQUOI désactiver tant que la distribution n'est pas valide : lancer() (App.tsx)
             suppose que chaque joueur assis existe et a une carte. Ce bouton est ce qui
             garantit cette hypothèse.
-            POURQUOI à la fin, et collé en bas de l'écran (sticky, voir styles.css) : on règle, puis on lance ;
-            mais le bouton reste à portée de pouce pendant tout le défilement des réglages. */}
+            POURQUOI collé en bas de l'écran (sticky, voir styles.css) : au téléphone, la table passe
+            au-dessus du panneau ; le bouton reste à portée de pouce pendant tout le défilement. */}
         <button className="bouton bouton-principal bouton-large bouton-lancer" onClick={lancer} disabled={!distributionValide}>
           {/* Désactivé, le bouton dit ce qui manque : un bouton gris sans raison laisse l'oracle chercher. */}
           {distributionValide ? "Lancer la partie"
@@ -446,30 +347,6 @@ export function Preparation({
           )}
         </Modale>
       )}
-    </div>
-  );
-}
-
-
-/**
- * Un réglage : son titre à gauche, son contrôle à droite, son explication dessous.
- *
- * PATTERN : composition par `children`. Le réglage ne sait pas quel contrôle il contient (une case, un
- * nombre, une liste) : il impose seulement la MISE EN PAGE. Avant, chaque réglage avait la sienne (la case
- * à gauche et le texte poussé à droite, la liste à droite, l'explication flottant entre deux) ; une seule
- * forme, écrite une fois, ne peut plus dériver.
- * POURQUOI un <label> autour du titre ET du contrôle : toucher le titre agit sur le contrôle (coche la
- * case, place le curseur dans le champ). Au téléphone, toute la ligne devient une cible pour le doigt.
- * RÉUTILISABLE : pour n'importe quelle page de réglages ; seul le CSS de .reglage est à reprendre.
- */
-function Reglage({ titre, aide, children }: { titre: string; aide?: string; children: ReactNode }) {
-  return (
-    <div className="reglage">
-      <label className="reglage-ligne">
-        <span className="reglage-titre">{titre}</span>
-        {children}
-      </label>
-      {aide && <p className="aide">{aide}</p>}
     </div>
   );
 }

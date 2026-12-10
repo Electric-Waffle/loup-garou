@@ -12,7 +12,7 @@ const loup: Role = {
     "Chaque nuit (rang 120), les loups ouvrent les yeux ensemble et se mettent d'accord sur une victime.",
     "L'oracle clique sur la victime : elle reçoit une morsure, qui ne la tue qu'à l'aube.",
     "D'ici là, d'autres cartes peuvent changer son sort : le Salvateur bloque la morsure, la Sorcière peut la soigner, l'Ancien et le Beau Parleur y survivent une fois, le Fêtard qui fait la fête est introuvable.",
-    "Les cartes qui « rejoignent » les loups (Loup voyante, Loup vampire, Fou…) se réveillent en même temps qu'eux et assistent au choix. Les cartes hybrides passées chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) suivent l'option « Hybrides » de la préparation.",
+    "Les cartes qui « rejoignent » les loups (Loup voyante, Loup vampire, Fou…) se réveillent en même temps qu'eux et assistent au choix. Les cartes hybrides passées chez les loups (Rat-garou, Faux Parleur, Prêtre impur, Alux) suivent l'option « Hybrides » des Options.",
     "Si tous les loups qui votent sont enchantés, assommés, blessés (Paysan) ou horrifiés (Aberration), la meute ne mange personne cette nuit. Le Fou réveillé seul ne choisit pas de victime : son vote ne compte pas.",
     "Les loups gagnent dès qu'ils sont au moins aussi nombreux que les autres joueurs vivants."
   ],

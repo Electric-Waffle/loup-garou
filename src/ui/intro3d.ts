@@ -3,18 +3,22 @@
  * =====================================================================================
  *
  *  FLUX (les secondes sont dans T, plus bas) :
- *    1. 0 → 6 s       : nuit, dix villageois assis autour du feu. La caméra descend du ciel, se glisse
- *                       entre deux d'entre eux et s'arrête au centre du cercle, près du feu.
- *    2. 6 → 15 s      : panorama : la caméra fait un tour complet et passe chaque joueur en revue.
- *                       Pendant ce temps, l'oracle (grand, bâton à la main) fait le tour du cercle
- *                       par l'extérieur ; la caméra le rattrape quand il arrive à sa place.
- *    3. 15 → 17 s     : il monte sur son estrade et s'assoit. Les villageois se tournent vers lui.
- *    4. 17 → 21,7 s   : la caméra s'approche de son œil blanc, aveugle. Un reflet y apparaît : les MÊMES
- *                       villageois, sous l'apparence de leur rôle. Plongée dans l'œil, clignement.
- *    5. 21,7 → 30,7 s : de l'autre côté, avec les yeux de l'oracle : on regarde devant, à gauche,
- *                       à droite ; les rôles tournent la tête vers nous.
- *    6. 30 → 37 s     : Inti se lève entre deux pics, « PAQARI » s'écrit lettre par lettre.
- *    7. 37 → 41,5 s   : tout s'éteint sauf le titre, seul sur fond noir ; puis fondu vers le site.
+ *    1. 0 → 15 s      : nuit. On voit d'abord la lune au-dessus des montagnes ; la caméra descend
+ *                       lentement vers le village et son regard s'abaisse sur les dix villageois assis
+ *                       autour du feu. Pendant ce temps, l'oracle (grand, bâton à la main) fait le tour
+ *                       du cercle par l'extérieur.
+ *    2. 15 → 17 s     : il monte sur son estrade et s'assoit. Les villageois se tournent vers lui.
+ *    3. 14 → 21,7 s   : travelling avant, au-dessus du feu, jusqu'à son œil blanc, aveugle. Un reflet y
+ *                       apparaît : les MÊMES villageois, sous l'apparence de leur rôle. Plongée, clignement.
+ *    4. 21,7 → 32 s   : de l'autre côté, avec les yeux de l'oracle : un lent coup d'œil à droite puis
+ *                       à gauche ; les rôles tournent la tête vers nous.
+ *    5. 30 → 37 s     : Inti se lève entre deux pics, « PAQARI » s'écrit lettre par lettre.
+ *    6. 37 → 41,5 s   : tout s'éteint sauf le titre, seul sur fond noir ; puis fondu vers le site.
+ *
+ *  ATTENTION, LE VERTIGE : ce qui donne le tournis à l'écran, c'est la caméra qui PIVOTE vite (tout
+ *  le décor défile en travers de l'image). Ici, elle se DÉPLACE (descente, travelling avant), et son
+ *  regard ne pivote que lentement (moins de 20° par seconde). Pas de panoramique, pas de zoom pendant
+ *  un mouvement. Avant d'ajouter un plan, vérifier ces deux règles.
  *
  *  Autour de la place : des maisons incas (dont des maisons renforcées), des arbres, des temples.
  *
@@ -31,8 +35,7 @@ import * as THREE from "three";
 
 /** Le minutage de la cinématique, en secondes. */
 const T = {
-  descente: 6,   // la caméra arrive au centre du cercle
-  panorama: 15,  // fin du tour de caméra ; l'oracle arrive derrière son estrade
+  arrivee: 15,   // l'oracle a fait le tour du cercle : il arrive derrière son estrade ; fin de la descente
   estrade: 16,   // il est monté sur l'estrade…
   assis: 17,     // …et assis : la caméra peut s'approcher de son œil
   oeil: 20.5,    // gros plan sur l'œil, le reflet est net
@@ -52,7 +55,11 @@ const PLACE_ORACLE = new THREE.Vector3(0, 0.5, -4.4); // le dessus de l'estrade
 /** 0 avant a, 1 après b, une courbe douce entre les deux (accélère puis freine). */
 function lisse(a: number, b: number, t: number): number {
   const x = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
-  return x * x * (3 - 2 * x);
+  // CONCEPT : « smootherstep », 6x⁵ − 15x⁴ + 10x³. Comme le smoothstep classique (3x² − 2x³), sa vitesse
+  // est nulle aux deux bouts ; en plus, son ACCÉLÉRATION l'est aussi.
+  // POURQUOI : avec smoothstep, la caméra démarre d'une petite secousse (l'accélération passe d'un coup
+  // de 0 à son maximum). Ici, elle s'élance et se pose en douceur : c'est ce que l'œil appelle « fluide ».
+  return x * x * x * (x * (6 * x - 15) + 10);
 }
 
 type Costume =
@@ -512,8 +519,10 @@ function decor(scene: THREE.Scene, textureHalo: THREE.Texture) {
   for (let i = 0; i < NB_BRAISES; i++) positions[i * 3 + 1] = Math.random() * 3.5;
   const geometrieBraises = new THREE.BufferGeometry();
   geometrieBraises.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  // map: textureHalo : sans texture, un point est un carré plein, qui se voit de près (quand la caméra
+  // passe au-dessus du feu). Avec le halo, chaque braise devient une étincelle ronde et floue.
   scene.add(new THREE.Points(geometrieBraises, new THREE.PointsMaterial({
-    color: "#ffae42", size: 0.04, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    color: "#ffae42", size: 0.07, map: textureHalo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
   })));
 
   // Étoiles, et montagnes à facettes. Deux grands pics côté +z : le soleil se lèvera entre eux.
@@ -847,61 +856,51 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
   oeil.add(reflet); // enfant de l'œil : il a le même centre, sans calcul de position
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.005, 300);
-  // Panorama : la caméra tourne sur un petit cercle autour du feu, en regardant vers l'extérieur.
-  // POURQUOI pas exactement au centre : le feu y est. Sur ce cercle, il reste toujours DERRIÈRE elle.
   const surCercle = (angle: number, rayon: number, y: number, sortie: THREE.Vector3) =>
     sortie.set(Math.cos(angle) * rayon, y, Math.sin(angle) * rayon);
-  /** L'angle de la caméra : un tour complet entre T.descente et T.panorama, fini face à l'estrade. */
-  const anglePanorama = (t: number) => ANGLE_ORACLE + Math.PI * 2 * lisse(T.descente, T.panorama, t);
-  const pano = surCercle(ANGLE_ORACLE, 0.9, 1.15, new THREE.Vector3()); // départ et arrivée du tour
-  const visePano = new THREE.Vector3();
 
-  const chemin = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 10, 10),        // au-dessus du village
-    new THREE.Vector3(5, 5, 7),
-    new THREE.Vector3(5.5, 1.7, 2.6),    // derrière le dos des villageois
-    new THREE.Vector3(2.94, 1.05, 1.27), // entre deux d'entre eux
-    new THREE.Vector3(1.5, 1.1, 0.4),
-    new THREE.Vector3(0.9, 1.15, -0.55),
-    pano.clone()                          // le centre du cercle, dos au feu
+  // La descente : du ciel jusqu'au bord du cercle, côté +z, face à l'estrade.
+  // ATTENTION : elle se faufile dans la trouée de l'axe +z, entre une maison et deux arbres. Ce trajet
+  // passe à 1 m au moins de toute cime (mesuré sur les boîtes englobantes du décor, que le hasard à
+  // graine rend toujours identique). Si alentours() change, re-mesurer : une cime de 2 m peut
+  // déborder jusqu'à 7,5 m du feu.
+  const descente = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(1.6, 10, 15),
+    new THREE.Vector3(1, 6.8, 11.2),
+    new THREE.Vector3(0.8, 4.2, 8.6),
+    new THREE.Vector3(0.8, 2.4, 7.2)
   ]);
+  const CIEL = new THREE.Vector3(-4, 9, -40); // le premier regard : la lune, au-dessus des montagnes
   const presOeil = OEIL.clone().add(new THREE.Vector3(0, 0, 0.25));
+  const versOeil = presOeil.clone().sub(descente.points[descente.points.length - 1]); // le travelling avant
   const dansOeil = OEIL.clone().add(new THREE.Vector3(0, 0, RAYON_OEIL + 0.03));
   const arriveeRoles = new THREE.Vector3(0, 1.3, -1.6);
   const regard = new THREE.Vector3();
   const positionTete = new THREE.Vector3();
+  const suiviOracle = new THREE.Vector3();
 
   /** L'oracle fait le tour du cercle par l'extérieur, monte sur l'estrade et s'assoit. */
   const finDuTour = surCercle(ANGLE_ORACLE, RAYON_MARCHE, 0, new THREE.Vector3());
   function placerOracle(t: number) {
-    if (t < T.panorama) {
-      const angle = ANGLE_ORACLE + Math.PI * 2 * THREE.MathUtils.clamp((t - DEPART_ORACLE) / (T.panorama - DEPART_ORACLE), 0, 1);
+    if (t < T.arrivee) {
+      const angle = ANGLE_ORACLE + Math.PI * 2 * THREE.MathUtils.clamp((t - DEPART_ORACLE) / (T.arrivee - DEPART_ORACLE), 0, 1);
       surCercle(angle, RAYON_MARCHE, 0, groupeOracle.position);
       // Face au sens de la marche : la tangente au cercle est (-sin, 0, cos), soit une rotation de -angle.
       groupeOracle.rotation.y = -angle;
       poser(0, t * 6);
     } else {
-      groupeOracle.position.lerpVectors(finDuTour, PLACE_ORACLE, lisse(T.panorama, T.estrade, t));
+      groupeOracle.position.lerpVectors(finDuTour, PLACE_ORACLE, lisse(T.arrivee, T.estrade, t));
       // Il marchait vers +x (rotation -3π/2) ; il pivote d'un quart de tour pour faire face au feu (-2π ≡ 0).
-      groupeOracle.rotation.y = THREE.MathUtils.lerp(-1.5 * Math.PI, -2 * Math.PI, lisse(T.panorama, T.panorama + 0.7, t));
+      groupeOracle.rotation.y = THREE.MathUtils.lerp(-1.5 * Math.PI, -2 * Math.PI, lisse(T.arrivee, T.arrivee + 0.7, t));
       poser(lisse(T.estrade, T.assis, t), t * 6);
     }
   }
 
-  // Après le clignement, on voit par les yeux de l'oracle : devant, puis d'un côté, de l'autre, et devant.
-  // Chaque clé = [instant, point regardé] ; entre deux clés, le regard glisse en douceur.
+  // Après le clignement, on voit par les yeux de l'oracle : un seul coup d'œil, à droite puis à gauche,
+  // d'un mouvement continu (sans s'arrêter sur chaque côté, ce qui faisait deux départs de plus).
+  // BALAYAGE = 2 m à 6,9 m de distance, soit ±16° ; sur 10 s, le regard ne dépasse pas 20° par seconde.
   const E = T.entree;
-  const COTE_A = new THREE.Vector3(3.4, 0.9, -0.6), COTE_B = new THREE.Vector3(-3.4, 0.9, -0.6);
-  const CLES: [number, THREE.Vector3][] = [
-    [E, VISEE], [E + 1.5, VISEE], [E + 3.3, COTE_A], [E + 4.3, COTE_A],
-    [E + 6.5, COTE_B], [E + 7.3, COTE_B], [E + 9, VISEE]
-  ];
-  function suivreCles(t: number, sortie: THREE.Vector3) {
-    for (let k = 1; k < CLES.length; k++) {
-      if (t < CLES[k][0]) return sortie.lerpVectors(CLES[k - 1][1], CLES[k][1], lisse(CLES[k - 1][0], CLES[k][0], t));
-    }
-    return sortie.copy(CLES[CLES.length - 1][1]);
-  }
+  const BALAYAGE = 2;
 
   function redimensionner() {
     const largeur = toile.clientWidth, hauteur = toile.clientHeight;
@@ -954,36 +953,30 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
     t += dt;
 
     if (t < T.entree) {
-      // Le village : descente, panorama pendant que l'oracle marche, puis son œil.
+      // Le village : la descente pendant que l'oracle marche, puis le travelling jusqu'à son œil.
       placerOracle(t);
       village.updateMatrixWorld();
       teteOracle.getWorldPosition(positionTete);
-      surCercle(anglePanorama(t), 6, 1.25, visePano); // le point regardé pendant le panorama, vers l'extérieur
 
-      if (t < T.descente) {
-        camera.position.copy(chemin.getPointAt(lisse(0, T.descente, t)));
-        regard.lerpVectors(FEU, visePano, lisse(3.8, T.descente, t)); // il regarde le feu, puis se retourne
-      } else if (t < T.panorama) {
-        const angle = anglePanorama(t);
-        surCercle(angle, 0.9, 1.15, camera.position);
-        // Dans la dernière seconde et demie, le regard quitte l'horizon pour l'oracle qui arrive.
-        regard.lerpVectors(visePano, positionTete, lisse(T.panorama - 1.5, T.panorama, t));
-      } else if (t < T.assis) {
-        camera.position.copy(pano);
-        regard.copy(positionTete); // elle le suit pendant qu'il monte et s'assoit
-      } else if (t < T.oeil) {
-        camera.position.lerpVectors(pano, presOeil, lisse(T.assis, T.oeil, t));
-        regard.lerpVectors(positionTete, OEIL, lisse(T.assis, T.assis + 1.5, t));
-      } else {
-        camera.position.lerpVectors(presOeil, dansOeil, lisse(T.oeil, T.entree - 0.2, t));
-        regard.copy(OEIL);
-      }
-      // Plan large pendant le panorama (on voit deux ou trois joueurs à la fois), normal ensuite.
-      camera.fov = 50 + 18 * (lisse(T.descente - 1, T.descente, t) - lisse(T.panorama, T.assis, t));
-      camera.updateProjectionMatrix();
+      // PATTERN : des mouvements qui se CHEVAUCHENT plutôt qu'une suite de plans (if / else if).
+      // Chaque étape part de la précédente avec lerp(cible, lisse(...)) : tant que son lisse() vaut 0,
+      // elle ne change rien ; à 1, elle a tout remplacé. Comme chaque lisse() démarre et finit à
+      // vitesse nulle, la somme n'a jamais d'à-coup, même quand deux étapes se recouvrent.
+      // POURQUOI : avec des plans qui s'enchaînent, la caméra s'arrêtait à chaque raccord, puis repartait.
+      // La position : la descente, puis le travelling avant (lancé 1 s AVANT la fin de la descente :
+      // la caméra ne s'arrête pas), puis la plongée dans l'œil.
+      camera.position.copy(descente.getPointAt(lisse(0, T.arrivee, t)))
+        .addScaledVector(versOeil, lisse(T.arrivee - 1, T.oeil, t))
+        .lerp(dansOeil, lisse(T.oeil, T.entree - 0.2, t));
+      // Le regard : la lune, puis le cercle (à peine tiré vers l'oracle qui marche : plus, et le feu
+      // sortirait de l'image d'un téléphone tenu debout), puis l'oracle qui arrive, puis son œil.
+      suiviOracle.lerpVectors(FEU, positionTete, 0.15);
+      regard.lerpVectors(CIEL, suiviOracle, lisse(0.5, 7.5, t))
+        .lerp(positionTete, lisse(T.arrivee - 2.5, T.arrivee + 0.5, t))
+        .lerp(OEIL, lisse(T.assis, T.assis + 1.5, t));
       camera.lookAt(regard);
       // Ils bavardent ; quand l'oracle monte sur l'estrade, tous se tournent vers lui.
-      tournerTetes(tetesVillage, positionTete, lisse(T.panorama, T.assis, t), t);
+      tournerTetes(tetesVillage, positionTete, lisse(T.arrivee, T.assis, t), t);
       animerVillage(t, dt, 0);
 
       const opacite = lisse(T.assis + 1.2, T.oeil - 0.6, t);
@@ -1001,9 +994,13 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
       // Dans le reflet : le point de vue de l'oracle. On regarde autour, puis la caméra avance vers l'aube.
       const aube = lisse(T.aube, T.aube + 5.5, t);
       camera.position.lerpVectors(REGARD, arriveeRoles, lisse(E + 7, T.noir + 1, t));
-      camera.fov = THREE.MathUtils.lerp(42, 55, lisse(T.entree, T.entree + 5, t));
+      // Le champ s'élargit pendant que l'œil s'ouvre, AVANT que le regard ne bouge : jamais les deux à la fois.
+      camera.fov = THREE.MathUtils.lerp(42, 55, lisse(E, E + 2.5, t));
       camera.updateProjectionMatrix();
-      suivreCles(t, regard);
+      // CONCEPT : sin(2π·u), pour u de 0 à 1, fait un aller-retour complet : 0 → droite → gauche → 0.
+      // Passé dans lisse(), u démarre et finit en douceur : le regard part et revient sans secousse.
+      regard.copy(VISEE);
+      regard.x += BALAYAGE * Math.sin(2 * Math.PI * lisse(E + 2, E + 12, t));
       regard.y += 2.6 * aube; // le regard se lève vers le soleil
       regard.z += 11.4 * aube;
       camera.lookAt(regard);

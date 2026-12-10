@@ -23,7 +23,7 @@ const pretreImpur: Role = {
   description: "Un prêtre qui a trahi Inti pour servir les loups. Aucun pouvoir de son vivant ; mort, il peut chuchoter au maire pour le tromper. Il gagne avec les loups.",
   explication: [
     "Un prêtre au service des loups : distribué directement, ou atteint par un Prêtre pur qui a choisi l'impureté.",
-    "Avec la meute, il suit l'option « Hybrides » de la préparation : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
+    "Avec la meute, il suit l'option « Hybrides » des Options : masqué (il ne se réveille pas), éveillé (il se réveille sans voter), cannibale (il vote la victime) ou frère de meute (un vrai loup, qui survit seul). Sauf en frère de meute, il meurt à l'aube s'il ne reste plus de vrai loup.",
     "Il compte comme un loup : tant qu'il vit, le village n'a pas gagné, et il rapproche la meute de la victoire.",
     "Mort, comme le Prêtre pur, il garde les yeux ouverts le jour et les ferme la nuit. Il ne vote plus, mais pendant le débat il peut chuchoter au maire… pour le tromper.",
     "Carte hybride : à sa mort, l'oracle annonce « Prêtre », sans jamais révéler le camp que le joueur avait choisi."

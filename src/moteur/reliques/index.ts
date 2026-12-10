@@ -20,7 +20,7 @@ import toisonDOr from "./toison-d-or";
  * Registre des reliques. Ajouter une relique :
  *   1. créer reliques/<alias>.ts (copier une relique proche comme modèle) ;
  *   2. l'ajouter dans cette liste.
- * Elle apparaît alors dans la liste de la page Préparer et dans la page Explications.
+ * Elle apparaît alors dans la liste de la page Options et dans la page Explications.
  * Ordre d'affichage : le camp du village d'abord, puis les loups.
  */
 export const LISTE_RELIQUES: Relique[] = [

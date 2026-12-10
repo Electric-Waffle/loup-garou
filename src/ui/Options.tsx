@@ -1,8 +1,10 @@
 /* =====================================================================================
- *  Options.tsx — la page "Options" : réglages des cartes et liste des joueurs
+ *  Options.tsx — la page "Options" : réglages de la partie, des cartes et liste des joueurs
  * =====================================================================================
  *
  *  Ce qu'on peut faire ici :
+ *    - tout en haut, les réglages de la partie : débat, relique, hybrides, cartes fantômes, totem,
+ *      fiche de la carte (chacun passe par <Reglage>, voir Reglage.tsx) ;
  *    - pour chaque carte : changer son titre, son image, l'activer ou la désactiver ;
  *    - pour les joueurs : en ajouter, en supprimer, changer leur nom et leur image.
  *  Ce qu'on NE peut PAS faire ici : changer la logique d'une carte (elle est dans
@@ -29,11 +31,14 @@
  * ===================================================================================== */
 
 import type { MouseEvent } from "react";
+import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
+import { LISTE_RELIQUES, RELIQUES } from "../moteur/reliques";
 import { LISTE_ROLES } from "../moteur/roles";
 import type { Role } from "../moteur/types";
 import { groupeDe, LIBELLES_CAMPS, LIBELLES_GROUPES, libelleTours, ORDRE_GROUPES } from "./libelles";
+import { Reglage } from "./Reglage";
 import type { CarteReglage, Donnees, JoueurProfil } from "./stockage";
-import { nouvelId } from "./stockage";
+import { loupsManquants, nouvelId } from "./stockage";
 import { ChoixImage, Visuel } from "./Visuel";
 
 /* =====================================================================================
@@ -142,8 +147,107 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
     });
   }
 
+  /** Champ "Débat (minutes)". */
+  function changerDureeDebat(texteSaisi: string) {
+    // Un <input type="number"> donne quand même du TEXTE. Number("") vaut 0 et
+    // Number("abc") vaut NaN : dans les deux cas, "|| 1" donne 1.
+    const nombreSaisi = Number(texteSaisi) || 1;
+    // Et jamais moins d'une minute (un nombre négatif saisi au clavier, par exemple).
+    const duree = Math.max(1, nombreSaisi);
+    modifier({ ...donnees, dureeDebat: duree });
+  }
+
+  /** Liste "Relique". */
+  function changerRelique(aliasRelique: string) {
+    // POURQUOI vider la distribution si un loup imposé y manque : elle ne respecte plus la règle de la
+    // relique. « Distribuer », dans Préparer, le mettra d'office (voir loupsImposes dans distribution.ts).
+    const distribution = loupsManquants(donnees, aliasRelique).length ? {} : donnees.distribution;
+    modifier({ ...donnees, relique: aliasRelique, distribution });
+  }
+
   return (
     <div className="page">
+      {/* La partie d'abord : ce sont les réglages qu'on change d'une soirée à l'autre. Les cartes et les
+          joueurs, plus bas, se règlent une fois pour toutes. */}
+      <section>
+        <h2>Partie</h2>
+        <Reglage titre="Débat (minutes)">
+          <input
+            className="champ champ-court"
+            type="number"
+            min={1}
+            max={20}
+            value={donnees.dureeDebat}
+            onChange={evenement => changerDureeDebat(evenement.target.value)}
+          />
+        </Reglage>
+
+        {/* La relique de la partie : un modificateur qui avantage un camp. Lore : le camp qui a PERDU
+            la partie précédente en reçoit une pour aider l'autre camp à la suivante. */}
+        <Reglage
+          titre="Relique"
+          aide={`${RELIQUES[donnees.relique]?.description ?? ""} Le camp qui a perdu la partie précédente offre une relique à l'autre camp.`}
+        >
+          <select
+            className="champ"
+            value={donnees.relique}
+            onChange={evenement => changerRelique(evenement.target.value)}
+          >
+            {/* Un optgroup par camp avantagé. LISTE_RELIQUES est déjà rangée : village d'abord. */}
+            {(["village", "loups"] as const).map(camp => (
+              <optgroup key={camp} label={camp === "village" ? "Aide le village" : "Aide les loups"}>
+                {LISTE_RELIQUES.filter(relique => relique.camp === camp).map(relique => (
+                  <option key={relique.alias} value={relique.alias}>{relique.image} {relique.titre}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Reglage>
+
+        {/* Option « Hybrides » : comment les cartes hybrides passées chez les loups vivent avec la meute
+            (voir moteur/hybrides.ts). La description du mode choisi s'affiche dessous. */}
+        <Reglage titre="Hybrides des loups" aide={MODES_HYBRIDES.find(mode => mode.mode === donnees.hybrides)?.description}>
+          <select
+            className="champ"
+            value={donnees.hybrides}
+            onChange={evenement => modifier({ ...donnees, hybrides: evenement.target.value as ModeHybrides })}
+          >
+            {MODES_HYBRIDES.map(mode => <option key={mode.mode} value={mode.mode}>{mode.titre}</option>)}
+          </select>
+        </Reglage>
+
+        <Reglage
+          titre="Cartes fantômes"
+          aide="Les cartes activées mais pas distribuées sont aussi appelées la nuit (seulement « Passer ») : personne ne sait lesquelles sont vraiment en jeu."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.cartesFantomes}
+            onChange={evenement => modifier({ ...donnees, cartesFantomes: evenement.target.checked })}
+          />
+        </Reglage>
+
+        <Reglage
+          titre="Totem d'immunité 🗿"
+          aide="La première nuit, l'oracle le donne à un joueur. Avant un vote, il peut s'en servir une fois pour annuler toutes les voix contre lui."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.totem}
+            onChange={evenement => modifier({ ...donnees, totem: evenement.target.checked })}
+          />
+        </Reglage>
+
+        {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
+        <Reglage titre="Fiche de la carte au clic sur un joueur">
+          <input
+            type="checkbox"
+            checked={donnees.ficheAuClic}
+            onChange={evenement => modifier({ ...donnees, ficheAuClic: evenement.target.checked })}
+          />
+        </Reglage>
+      </section>
+
       <section>
         <h2>Cartes</h2>
         <p className="aide">
