@@ -10,7 +10,107 @@
  *  section a sa forme (une liste, un paragraphe, un mot en gras au milieu d'une phrase). Une
  *  structure de données imposerait la même forme à tout et se lirait moins bien que le texte lui-même.
  *  Les styles sont ceux des règles (classe .regles, page Explications) : les deux pages se ressemblent.
+ *
+ *  Seule exception : le tableau des distributions à éviter. Là, chaque ligne a exactement la même
+ *  forme (une table, un résultat, un pourquoi, un remède) : c'est le cas où des données + un map()
+ *  se lisent mieux que douze <tr> écrits à la main.
  * ===================================================================================== */
+
+/**
+ * Une composition de table que l'oracle ferait mieux d'éviter, avec ce qu'en disent les simulations.
+ * POURQUOI un type plutôt que des tableaux de chaînes : chaque champ a un nom, donc une colonne
+ * ajoutée ou déplacée ne décale pas silencieusement les autres (ce que ferait un ["…", "…", "…"]).
+ */
+type DistributionAEviter = {
+  table: string;
+  resultat: string;
+  pourquoi: string;
+  remede: string;
+};
+
+/**
+ * Les 12 distributions à éviter, tirées de docs/equilibrage/cartes-et-evenements.md
+ * (section « Pour la page Oracle : distributions à éviter »).
+ * Les pourcentages viennent de 20 000 parties simulées par table (docs/equilibrage/simulations),
+ * sauf la dernière ligne, qui découle directement des règles (victoire.ts et aube.ts).
+ * ATTENTION : si le rapport change, mettre ce tableau à jour aussi : rien ne les relie automatiquement.
+ * POURQUOI hors du composant : ce sont des constantes. Déclarées dans Oracle(), elles seraient
+ * recréées à chaque rendu, pour rien.
+ */
+const DISTRIBUTIONS_A_EVITER: readonly DistributionAEviter[] = [
+  {
+    table: "8 joueurs : Cupidon + Loup amoureux, 1 Loup-Garou, Voyante, Sorcière, 3 Villageois",
+    resultat: "Amoureux 29 %, village 53 %, loups 18 %",
+    pourquoi: "Les amoureux gagnent souvent dès la première aube.",
+    remede: "Une seule carte de lien sous 10 joueurs.",
+  },
+  {
+    table: "12 joueurs : Cupidon + Loup amoureux + Loup succube, 1 Loup-Garou, Voyante, Sorcière, Salvateur, 5 Villageois",
+    resultat: "Amoureux 24 %, village 58 %, loups 17 %",
+    pourquoi: "Trois cartes de lien, c'est trop, même à 12.",
+    remede: "Deux cartes de lien au plus.",
+  },
+  {
+    table: "10 joueurs : Skinwalker + Aberration, 2 Loups-Garous, 4 rôles classiques, 2 Villageois",
+    resultat: "Skinwalker 27 %, village 27 %, Aberration 26 %, loups 20 %",
+    pourquoi: "Deux solitaires se partagent la partie.",
+    remede: "Un seul solitaire par partie, et pas sous 10 joueurs pour le Skinwalker et l'Aberration.",
+  },
+  {
+    table: "12 joueurs : Loup vampire + Loup-démon + Loup salamandre, 4 rôles classiques, Ancien, 4 Villageois",
+    resultat: "Loups 76 %",
+    pourquoi: "Chacun de ces loups vaut plus qu'un Loup-Garou.",
+    remede: "Un seul de ces loups, ou un loup de moins.",
+  },
+  {
+    table: "10 joueurs : Fée + Prêtre + Beau Parleur, 2 Loups-Garous, Voyante, 4 Villageois",
+    resultat: "Loups 64 %",
+    pourquoi: "Chaque hybride vaut environ un demi-loup : trois, c'est un loup et demi de plus.",
+    remede: "Retirer un loup, ou garder deux hybrides au plus.",
+  },
+  {
+    table: "10 joueurs : Pleureuse + Fée + Paysan, 3 Loups-Garous, Voyante, 3 Villageois",
+    resultat: "Loups 68 %",
+    pourquoi: "La Fée passe souvent chez les loups : la table « qui bloque » bloque surtout le village.",
+    remede: "Retirer un loup.",
+  },
+  {
+    table: "12 joueurs sans Voyante : 3 Loups-Garous, Sorcière, Salvateur, Chasseur, Ancien, Fêtard, Paysan, Marchand, 2 Villageois",
+    resultat: "Loups 60 %",
+    pourquoi: "Sans information, les protections ne servent presque à rien.",
+    remede: "Ajouter la Voyante ou le Sourcier, ou retirer un loup.",
+  },
+  {
+    table: "8 joueurs : Loup-démon + 1 Loup-Garou, Ancien, 4 rôles classiques, 1 Villageois",
+    resultat: "Loups 59 %",
+    pourquoi: "Voter le Démon crée un loup ; voter l'Ancien éteint tous les pouvoirs du village.",
+    remede: "Ne pas réunir le Loup-démon et l'Ancien.",
+  },
+  {
+    table: "10 joueurs : Loup voyante + 2 Loups-Garous, Voyante, Sorcière, Chasseur, 4 Villageois",
+    resultat: "Village 54 % (59 % avec un Salvateur)",
+    pourquoi: "Le Loup voyante trouve la Voyante, qui tombe vite.",
+    remede: "Ajouter le Salvateur, son contre.",
+  },
+  {
+    table: "8 joueurs : Bâtisseur, 2 Loups-Garous, Voyante, Sorcière, 3 Villageois",
+    resultat: "Village 80 %",
+    pourquoi: "Trop facile : à 8 joueurs, le chantier aboutit souvent dès le tour 3 ou 4.",
+    remede: "Ajouter un loup, ou retirer le Bâtisseur.",
+  },
+  {
+    table: "8 joueurs : 1 Loup-Garou, Voyante, Sorcière, Salvateur, 4 Villageois",
+    resultat: "Village 91 %",
+    pourquoi: "Trop facile : un seul loup face à la Voyante.",
+    remede: "Passer à 2 loups.",
+  },
+  {
+    table: "Que des hybrides à la place des loups (ex. : Alux + Rat-garou, sans Loup-Garou)",
+    resultat: "Village 100 %, à la première aube",
+    pourquoi: "Sans vrai loup vivant, les hybrides des loups ne comptent pas et meurent à l'aube.",
+    remede: "Toujours au moins un vrai loup (sauf en mode « frères de meute »).",
+  },
+];
 
 export function Oracle() {
   return (
@@ -32,6 +132,44 @@ export function Oracle() {
             <li>Choisissez la relique de la partie : traditionnellement, le camp qui a perdu la partie précédente en offre une à l'autre camp.</li>
             <li><strong>Lancer la partie</strong> reste collé en bas de l'écran : il dit ce qui manque tant qu'il est grisé.</li>
           </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>Distributions à éviter</h2>
+        <div className="regles">
+          <p>
+            Vous composez la table, et ces douze compositions la déséquilibrent : un camp gagne trop souvent, les
+            amoureux ou les solitaires volent trop de parties, ou une carte clé tombe trop vite. Les pourcentages sont
+            les victoires de chaque camp sur 20 000 parties simulées par table.
+          </p>
+          {/* POURQUOI un vrai <table> : ce sont des données à deux dimensions (une ligne par table, une colonne
+              par question), et les lecteurs d'écran annoncent l'en-tête de colonne devant chaque cellule.
+              Au téléphone, le CSS replie chaque ligne en carte (voir .tableau-oracle dans styles.css). */}
+          <table className="tableau-oracle">
+            <thead>
+              <tr>
+                <th scope="col">Table</th>
+                <th scope="col">Résultat simulé</th>
+                <th scope="col">Pourquoi</th>
+                <th scope="col">Que faire</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* POURQUOI la table comme clé : elle est unique et stable. L'index du map() marcherait
+                  aussi tant que la liste ne change pas, mais une clé qui décrit la donnée ne ment jamais. */}
+              {DISTRIBUTIONS_A_EVITER.map(d => (
+                <tr key={d.table}>
+                  {/* data-titre : le CSS mobile l'affiche devant la cellule (content: attr(data-titre)),
+                      puisque la ligne d'en-tête y est masquée. */}
+                  <td data-titre="Table">{d.table}</td>
+                  <td data-titre="Résultat simulé">{d.resultat}</td>
+                  <td data-titre="Pourquoi">{d.pourquoi}</td>
+                  <td data-titre="Que faire">{d.remede}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
