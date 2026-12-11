@@ -27,11 +27,13 @@
  *  depuis la place de l'oracle. Quand la caméra « entre » dans l'œil, on montre la même scène
  *  depuis le même point de vue : le raccord est invisible.
  *
- *  CONCEPT : tout est fabriqué avec des formes simples (cylindres, cônes, sphères), sans modèle
- *  3D à télécharger : le jeu reste léger et marche hors ligne.
+ *  CONCEPT : tout est fabriqué dans le code, sans modèle 3D à télécharger : le jeu reste léger et
+ *  marche hors ligne. Le décor est fait de formes simples ; les personnages sont sculptés (formes
+ *  tournées, crâne déformé, membres articulés : voir « Les personnages »).
  * ===================================================================================== */
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Le minutage de la cinématique, en secondes. */
 const T = {
@@ -122,135 +124,384 @@ function halo(texture: THREE.Texture, couleur: THREE.ColorRepresentation, taille
  *  sous la lèvre), boucles d'oreilles, tresses ; capuche de cuir du Chasseur, chapeau et fioles de
  *  la Sorcière, turban et troisième œil de la Voyante, mannequin blanc du Skinwalker, lunettes en
  *  cœur de Cupidon, peau de loup sur la tête du Fou, casque à plumet du Conquistador.
+ *
+ *  SCULPTER SANS MODÈLE 3D : trois outils suffisent à quitter le « bonhomme en boules ».
+ *    - le tour (LatheGeometry) : un profil qui tourne autour d'un axe, comme un vase au tour de potier.
+ *      Le buste a ainsi des hanches, une taille, une poitrine, des épaules ; aplati d'avant en arrière,
+ *      il devient ovale, comme un vrai corps ;
+ *    - la déformation des sommets : le crâne est une sphère dont on étire et resserre le bas (mâchoire) ;
+ *    - les membres en deux morceaux (bras et avant-bras, cuisse et tibia), tendus entre des articulations.
+ *  Les proportions font le reste : la tête fait un septième de la hauteur d'un adulte, pas un tiers.
  */
+
+/** Les têtes sont modelées autour d'une sphère de rayon R (accessoires compris), puis réduites d'un bloc.
+ *  POURQUOI : plus simple que de recalculer la place de chaque bijou, chapeau ou casque. */
+const ECHELLE_TETE = 0.78;
+const HAUTEUR_TETE = 0.84;      // le centre de la tête, assis
+const R = 0.17;                 // le rayon du crâne, avant réduction
+const RAYON_OEIL_ORACLE = 0.028; // l'œil aveugle de l'oracle, avant réduction (il porte le reflet)
+const CHEVEUX = "#1c120c";
+const HAUT = new THREE.Vector3(0, 1, 0);
+/** Une sphère de rayon 1, partagée : chaque petite forme (nez, oreille, pied…) en est une copie étirée. */
+const BOULE = new THREE.SphereGeometry(1, 16, 12);
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Une sphère étirée en ellipsoïde (rx, ry, rz) : la brique des petites formes. */
+function ellipsoide(matiere: THREE.Material, x: number, y: number, z: number, rx: number, ry: number, rz: number) {
+  const maillage = forme(BOULE, matiere, x, y, z);
+  maillage.scale.set(rx, ry, rz);
+  return maillage;
+}
+
+/** Un membre : une capsule tendue entre deux articulations (épaule → coude, genou → cheville…). */
+function membre(a: THREE.Vector3, b: THREE.Vector3, rayon: number, matiere: THREE.Material) {
+  const axe = new THREE.Vector3().subVectors(b, a);
+  const capsule = new THREE.Mesh(new THREE.CapsuleGeometry(rayon, axe.length(), 6, 12), matiere);
+  capsule.position.copy(a).addScaledVector(axe, 0.5);
+  // CONCEPT : setFromUnitVectors donne la rotation qui amène l'axe de la capsule (vertical) sur a → b.
+  capsule.quaternion.setFromUnitVectors(HAUT, axe.normalize());
+  return capsule;
+}
+
+/**
+ * Une forme tournée : le profil [rayon, hauteur] tourne autour de l'axe vertical, puis la forme est
+ * aplatie d'avant en arrière (`profondeur` < 1).
+ * ATTENTION : le profil va du BAS vers le HAUT. Dans l'autre sens, les faces regardent vers l'intérieur
+ * et la lumière éclaire le mauvais côté.
+ */
+function tournee(profil: [number, number][], profondeur: number) {
+  return new THREE.LatheGeometry(profil.map(([rayon, y]) => new THREE.Vector2(rayon, y)), 28).scale(1, 1, profondeur);
+}
+
+/** Le buste, du bassin au cou : hanches, taille, poitrine, épaules. */
+const BUSTE = tournee([
+  [0, 0.08], [0.17, 0.09], [0.2, 0.15], [0.18, 0.25], [0.16, 0.34], [0.175, 0.44],
+  [0.19, 0.52], [0.185, 0.58], [0.14, 0.635], [0.07, 0.665], [0, 0.67]
+], 0.68);
+/** Le poncho andin : une cloche posée sur les épaules, ouverte en bas et au col. */
+const PROFIL_PONCHO: [number, number][] = [
+  [0.285, 0.22], [0.278, 0.3], [0.265, 0.42], [0.248, 0.54], [0.215, 0.615], [0.14, 0.665], [0.07, 0.69]
+];
+const PONCHO = tournee(PROFIL_PONCHO, 0.8);
+
+/** Le rayon du poncho à la hauteur y (on suit son profil, segment par segment). */
+function rayonDuPoncho(y: number): number {
+  for (let k = 1; k < PROFIL_PONCHO.length; k++) {
+    const [r0, y0] = PROFIL_PONCHO[k - 1], [r1, y1] = PROFIL_PONCHO[k];
+    if (y <= y1) return THREE.MathUtils.lerp(r0, r1, (y - y0) / (y1 - y0));
+  }
+  return 0;
+}
+
+/** Une rayure tissée dans le poncho, à la hauteur y : un anneau ouvert qui épouse sa pente. */
+function rayure(y: number, largeur: number) {
+  const haut = rayonDuPoncho(y + largeur / 2) + 0.004, bas = rayonDuPoncho(y - largeur / 2) + 0.004;
+  return new THREE.CylinderGeometry(haut, bas, largeur, 28, 1, true).scale(1, 1, 0.8).translate(0, y, 0);
+}
+
+/** La déformation du crâne à la latitude ny (-1 au menton, 1 au sommet) : l'étirement en x, y et z. */
+function etirement(ny: number) {
+  // CONCEPT : un facteur au carré démarre en douceur : pas d'arête là où la déformation commence.
+  // Il vaut 0 sur toute la moitié haute, qui reste une vraie sphère : coiffes, bandeaux et casques
+  // s'y posent comme avant.
+  const bas = Math.max(0, -ny) ** 2;
+  return { x: 1 - 0.3 * bas, y: 1 + 0.25 * bas, z: 1 - 0.08 * bas };
+}
+
+/** Le crâne : une sphère dont le bas est étiré vers le bas et resserré (la mâchoire, le menton). */
+const CRANE = (() => {
+  const geometrie = new THREE.SphereGeometry(R, 40, 30);
+  const sommets = geometrie.attributes.position, normales = geometrie.attributes.normal;
+  const normale = new THREE.Vector3();
+  for (let k = 0; k < sommets.count; k++) {
+    const x = sommets.getX(k) / R, y = sommets.getY(k) / R, z = sommets.getZ(k) / R;
+    const e = etirement(y);
+    sommets.setXYZ(k, R * x * e.x, R * y * e.y, R * z * e.z);
+    // POURQUOI pas computeVertexNormals() : la sphère a une couture (des sommets en double) qui
+    // ressortirait en arête sur la joue. Diviser la normale de la sphère par l'étirement donne la
+    // normale de la forme étirée, lisse partout.
+    normale.set(x / e.x, y / e.y, z / e.z).normalize();
+    normales.setXYZ(k, normale.x, normale.y, normale.z);
+  }
+  return geometrie;
+})();
+
+/** Le point de la surface du visage (côté avant) à l'écart x du milieu et à la hauteur y, plus `devant`. */
+function surLeVisage(x: number, y: number, devant = 0): THREE.Vector3 {
+  // On cherche la latitude dont l'image, une fois étirée, tombe à la hauteur y. Cette image croît avec
+  // la latitude : une dichotomie (couper l'intervalle en deux, 20 fois) la trouve au millionième.
+  let min = -1, max = 1;
+  for (let k = 0; k < 20; k++) {
+    const ny = (min + max) / 2;
+    if (R * ny * etirement(ny).y < y) min = ny; else max = ny;
+  }
+  const e = etirement(min);
+  const nx = x / (R * e.x);
+  return v(x, y, R * Math.sqrt(Math.max(0, 1 - nx * nx - min * min)) * e.z + devant);
+}
+
+/**
+ * Le visage humain : nez, oreilles, sourcils, lèvres et (sauf pour l'oracle, dont les grands yeux blancs
+ * d'aveugle portent le reflet) des yeux sous leurs paupières.
+ */
+function visage(tete: THREE.Group, peau: THREE.Material, couleurPeau: string, poils = CHEVEUX, yeux = true) {
+  // Le nez : l'arête, penchée vers l'avant, puis le bout, à peine plus large.
+  const arete = ellipsoide(peau, 0, -0.028, surLeVisage(0, -0.028).z - 0.008, 0.012, 0.036, 0.018);
+  arete.rotation.x = -0.3;
+  tete.add(arete, ellipsoide(peau, 0, -0.055, surLeVisage(0, -0.055).z + 0.003, 0.015, 0.012, 0.014));
+  const sourcil = mat(poils, { roughness: 0.8 });
+  for (const cote of [-1, 1]) {
+    const narine = surLeVisage(cote * 0.017, -0.06); // les ailes du nez, collées à la joue
+    const oreille = ellipsoide(peau, cote * 0.166, -0.02, -0.01, 0.012, 0.042, 0.028);
+    oreille.rotation.y = cote * 0.3; // un peu tournée vers l'avant
+    // Le sourcil : une bande de poils plaquée sur l'arcade (une capsule ronde ferait un boudin de près),
+    // tournée pour suivre la courbe du front, à peine arquée.
+    const arcade = surLeVisage(cote * 0.06, 0.041, 0.001);
+    const poilsDuSourcil = ellipsoide(sourcil, arcade.x, arcade.y, arcade.z, 0.032, 0.006, 0.004);
+    poilsDuSourcil.rotation.set(0, cote * 0.38, -cote * 0.1);
+    tete.add(ellipsoide(peau, narine.x, narine.y, narine.z, 0.011, 0.009, 0.01), oreille, poilsDuSourcil);
+  }
+  // Les lèvres : la couleur de la peau, plus sombre et plus rouge.
+  const levres = mat(`#${new THREE.Color(couleurPeau).lerp(new THREE.Color("#7a2a22"), 0.4).getHexString()}`, { roughness: 0.5 });
+  tete.add(
+    // Plates (rz petit) : de vraies lèvres affleurent le visage, elles ne s'empilent pas en bourrelets.
+    ellipsoide(levres, 0, -0.095, surLeVisage(0, -0.095).z - 0.002, 0.03, 0.006, 0.008),
+    ellipsoide(levres, 0, -0.107, surLeVisage(0, -0.107).z - 0.002, 0.026, 0.0075, 0.008)
+  );
+  if (!yeux) return;
+
+  // L'œil : le blanc, enfoncé dans l'orbite, l'iris et la pupille posés dessus, et la paupière
+  // supérieure (une calotte de peau, penchée vers l'avant) qui en cache le haut : c'est elle qui
+  // donne un regard, au lieu de deux billes.
+  const blanc = mat("#efe8de", { roughness: 0.25 }), iris = mat("#3b2414", { roughness: 0.3 }), pupille = mat("#0a0604", { roughness: 0.2 });
+  // Une paupière inférieure, plus petite, borde l'œil par en dessous : sans elle, il sort comme une bille.
+  const paupiere = new THREE.SphereGeometry(0.0255, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.38);
+  const paupiereDuBas = new THREE.SphereGeometry(0.025, 16, 6, 0, Math.PI * 2, Math.PI * 0.72, Math.PI * 0.28);
+  for (const cote of [-1, 1]) {
+    const centre = surLeVisage(cote * 0.062, 0, -0.018);
+    // ATTENTION : le visage fuit vers les tempes, donc on voit plus de blanc côté extérieur. Un iris
+    // tout droit paraît alors tourné vers le nez (on louche). On le tourne de 0,2 rad vers l'extérieur,
+    // et les paupières avec lui : il retombe au milieu de l'œil visible.
+    const regard = cote * 0.2;
+    const posee = (rayon: number) => v(centre.x + rayon * Math.sin(regard), centre.y, centre.z + rayon * Math.cos(regard));
+    const surLOeil = (matiere: THREE.Material, rayon: number, r: number, epaisseur: number) => {
+      const p = posee(rayon);
+      const disque = ellipsoide(matiere, p.x, p.y, p.z, r, r, epaisseur);
+      disque.rotation.y = regard;
+      return disque;
+    };
+    const dessus = forme(paupiere, peau, centre.x, centre.y, centre.z);
+    dessus.rotation.set(0.25, regard, 0, "YXZ");
+    const dessous = forme(paupiereDuBas, peau, centre.x, centre.y, centre.z);
+    dessous.rotation.set(-0.35, regard, 0, "YXZ");
+    tete.add(
+      ellipsoide(blanc, centre.x, centre.y, centre.z, 0.024, 0.024, 0.024),
+      surLOeil(iris, 0.0215, 0.012, 0.0035),
+      surLOeil(pupille, 0.0245, 0.0055, 0.0015),
+      dessus,
+      dessous
+    );
+  }
+}
+
+/** La « signature » d'une matière : deux matières de même signature se dessinent pareil. */
+function signature(matiere: THREE.Material): string {
+  const m = matiere as THREE.MeshStandardMaterial;
+  return [m.type, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.roughness,
+    m.metalness, m.transparent, m.opacity, m.side].join("|");
+}
+
+/**
+ * Fusionne les formes d'un groupe qui partagent la même matière en un seul maillage.
+ * POURQUOI : chaque maillage coûte un « appel de dessin » à la carte graphique, à chaque image. Un
+ * personnage sculpté en compte une cinquantaine ; fusionné, une douzaine. Sans cela, vingt
+ * personnages (le village et son reflet) ralentiraient l'intro sur un téléphone.
+ * ATTENTION : seuls les maillages DIRECTEMENT dans le groupe sont fusionnés. Un sous-groupe (la tête,
+ * qui tourne) ou une lumière restent à part, et une forme fusionnée ne peut plus bouger seule.
+ * RÉUTILISABLE : pour tout objet statique fait de nombreuses petites formes.
+ */
+function fusionner(groupe: THREE.Object3D) {
+  groupe.updateMatrixWorld(true);
+  const versLeGroupe = groupe.matrixWorld.clone().invert();
+  const tas = new Map<string, { matiere: THREE.Material; morceaux: THREE.BufferGeometry[] }>();
+  for (const enfant of [...groupe.children]) {
+    if (!(enfant instanceof THREE.Mesh)) continue;
+    const matiere = enfant.material as THREE.Material;
+    // CONCEPT : la géométrie est recopiée avec sa position, sa rotation et son étirement « cuits »
+    // dans ses sommets ; la matrice remet tout dans le repère du groupe.
+    const morceau = enfant.geometry.clone().applyMatrix4(versLeGroupe.clone().multiply(enfant.matrixWorld));
+    const cle = signature(matiere);
+    if (!tas.has(cle)) tas.set(cle, { matiere, morceaux: [] });
+    tas.get(cle)!.morceaux.push(morceau);
+    groupe.remove(enfant);
+  }
+  for (const { matiere, morceaux } of tas.values()) {
+    groupe.add(new THREE.Mesh(mergeGeometries(morceaux), matiere));
+  }
+}
+
 function personnage(i: number, costume: Costume) {
   const corps = new THREE.Group();
   const loup = costume === "loup", blanc = costume === "skinwalker", soldat = costume === "conquistador";
-  const tissu = blanc ? mat("#e9e8e4", { roughness: 0.45 })
+  const enPoncho = !loup && !blanc && !soldat && costume !== "cupidon";
+  const couleurPeau = blanc ? "#e9e8e4" : loup ? "#5a5048" : PEAUX[i % PEAUX.length];
+  const peau = mat(couleurPeau, { roughness: blanc ? 0.45 : 0.6 });
+  const tissu = blanc ? peau
     : loup ? mat("#4a4038")
     : soldat ? mat("#9aa0a8", { metalness: 0.8, roughness: 0.35 })
     : costume === "fou" ? mat("#5a4632")
     : costume === "cupidon" ? mat("#efe6cf")
-    : mat(PONCHOS[i]);
-  const peau = blanc ? tissu : mat(loup ? "#5a5048" : PEAUX[i % PEAUX.length]);
+    : mat(PONCHOS[i], { roughness: 0.95 });
+  const pantalon = blanc ? peau : loup ? tissu : soldat ? mat("#4a3a2a") : mat("#3b2b20", { roughness: 0.95 });
+  const pieds = soldat ? mat("#2a1d14") : peau; // bottes du soldat, pieds nus ou sandales pour les autres
 
-  // Jambes croisées (une sphère aplatie), buste, bande du poncho, bras posés sur les genoux.
-  const jambes = forme(new THREE.SphereGeometry(0.36, 16, 10), tissu, 0, 0.13, 0.05);
-  jambes.scale.y = 0.4;
-  corps.add(jambes, forme(new THREE.CylinderGeometry(0.13, 0.32, 0.62, 12), tissu, 0, 0.47));
-  if (!loup && !blanc && !soldat && costume !== "cupidon") {
-    corps.add(forme(new THREE.CylinderGeometry(0.235, 0.255, 0.06, 12), mat("#e2a93b"), 0, 0.42));
+  // Le buste et le cou ; le poncho et ses rayures, ou des épaules arrondies quand rien ne les couvre.
+  corps.add(forme(BUSTE, tissu), membre(v(0, 0.6, 0), v(0, 0.74, 0.01), 0.045, peau));
+  if (enPoncho) {
+    corps.add(
+      forme(PONCHO, mat(PONCHOS[i], { roughness: 0.95, side: THREE.DoubleSide })),
+      forme(rayure(0.3, 0.035), mat("#e2a93b")),
+      forme(rayure(0.37, 0.018), mat(PONCHOS[(i + 3) % 10]))
+    );
+  } else {
+    for (const cote of [-1, 1]) corps.add(ellipsoide(tissu, cote * 0.185, 0.565, 0, 0.07, 0.065, 0.065));
   }
+
   for (const cote of [-1, 1]) {
-    const bras = forme(new THREE.CapsuleGeometry(0.05, 0.3, 4, 8), tissu, cote * 0.22, 0.44, 0.16);
-    bras.rotation.set(-0.9, 0, cote * 0.25);
-    corps.add(bras, forme(new THREE.SphereGeometry(0.055, 10, 8), peau, cote * 0.17, 0.28, 0.33));
+    // Les jambes en tailleur : la cuisse part vers le genou, le tibia revient sous l'autre genou.
+    // Les deux tibias se croisent : le gauche passe devant et un peu au-dessus.
+    const genou = v(cote * 0.33, 0.09, 0.19);
+    const cheville = cote < 0 ? v(0.1, 0.1, 0.33) : v(-0.1, 0.055, 0.25);
+    corps.add(
+      membre(v(cote * 0.09, 0.11, 0.02), genou, 0.075, pantalon),
+      membre(genou, cheville, 0.052, pantalon),
+      ellipsoide(pieds, cheville.x - cote * 0.06, cheville.y - 0.01, cheville.z + 0.01, 0.075, 0.032, 0.042)
+    );
+    // Les bras : épaule → coude (caché sous le poncho) → poignet ; la main posée sur le genou, le pouce dessous.
+    const coude = v(cote * 0.25, 0.35, 0.07), poignet = v(cote * 0.27, 0.215, 0.22);
+    corps.add(
+      membre(v(cote * 0.185, 0.56, 0), coude, 0.048, tissu),
+      membre(coude, poignet, 0.04, tissu),
+      membre(poignet, v(cote * 0.31, 0.17, 0.27), 0.026, peau),
+      membre(poignet, v(cote * 0.285, 0.195, 0.265), 0.012, peau)
+    );
   }
 
   // La tête est un groupe à part : on la tourne seule (bavardage, puis regard vers la caméra).
   const tete = new THREE.Group();
-  tete.position.y = 0.93;
-  tete.add(forme(new THREE.SphereGeometry(0.17, 20, 16), peau));
-  if (!loup && !blanc) {
-    tete.add(forme(new THREE.SphereGeometry(0.022, 10, 8), peau, 0, -0.02, 0.165));
-  }
-  if (!blanc) { // le Skinwalker n'a pas d'yeux : un visage lisse, juste un sourire
-    const yeux = loup ? lum("#f0b030") : mat("#120c08", { roughness: 0.3 });
-    for (const x of [-0.06, 0.06]) tete.add(forme(new THREE.SphereGeometry(0.022, 8, 6), yeux, x, 0.03, 0.152));
-  }
+  tete.position.y = HAUTEUR_TETE;
+  tete.scale.setScalar(ECHELLE_TETE);
+  tete.add(forme(CRANE, peau));
+  if (!loup && !blanc) visage(tete, peau, couleurPeau);
+  if (loup) for (const x of [-0.06, 0.06]) tete.add(ellipsoide(lum("#f0b030"), x, 0.03, 0.152, 0.022, 0.022, 0.022));
   corps.add(tete);
 
-  /** Une calotte de sphère basculée vers l'arrière : elle couvre le crâne et dégage le visage. */
-  const cheveux = (couleur: string, rayon = 0.18) => {
-    const calotte = forme(new THREE.SphereGeometry(rayon, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(couleur));
-    calotte.rotation.x = -0.55;
-    tete.add(calotte);
+  /** Les cheveux : une calotte basculée vers l'arrière (elle dégage le front), et leur masse sur la nuque. */
+  const cheveux = (couleur: string, rayon = 0.176) => {
+    const matiere = mat(couleur, { roughness: 0.75 });
+    const calotte = forme(new THREE.SphereGeometry(rayon, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), matiere);
+    calotte.rotation.x = -0.75;
+    tete.add(calotte, ellipsoide(matiere, 0, -0.06, -0.075, 0.15, 0.14, 0.11));
     return calotte;
   };
-  const bandeau = (y = 0.06) =>
-    tete.add(forme(new THREE.CylinderGeometry(0.177, 0.177, 0.045, 16), mat("#2f8f6f", { roughness: 0.4 }), 0, y));
+  /** Le bandeau de jade : un anneau ouvert dont le rayon suit le crâne (et les cheveux) à cette hauteur. */
+  const bandeau = (y = 0.085) => {
+    const rayon = (h: number) => Math.sqrt(0.176 ** 2 - h * h) + 0.004;
+    tete.add(forme(new THREE.CylinderGeometry(rayon(y + 0.02), rayon(y - 0.02), 0.04, 24, 1, true), mat("#2f8f6f", { roughness: 0.4 }), 0, y));
+  };
+  /** Le bonnet andin (chullo) : une calotte de laine, sa pointe et son pompon, deux rabats sur les oreilles. */
+  const chullo = (couleur: string) => {
+    const laine = mat(couleur, { roughness: 1 });
+    const bonnet = forme(new THREE.SphereGeometry(0.186, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), laine);
+    bonnet.rotation.x = -0.3;
+    const pointe = forme(new THREE.ConeGeometry(0.07, 0.16, 12), laine, 0, 0.22, -0.06);
+    pointe.rotation.x = -0.35;
+    tete.add(bonnet, pointe, ellipsoide(mat("#f4efe6", { roughness: 1 }), 0, 0.3, -0.09, 0.03, 0.03, 0.03));
+    for (const cote of [-1, 1]) tete.add(ellipsoide(laine, cote * 0.16, -0.06, -0.02, 0.03, 0.075, 0.05));
+  };
   /** La parure commune des cartes : labret et boucles d'oreilles en jade, et (souvent) deux tresses. */
   const parure = (tresses = true) => {
     const jade = mat("#3fae86", { roughness: 0.3 });
-    tete.add(forme(new THREE.SphereGeometry(0.018, 8, 6), jade, 0, -0.085, 0.152));
+    const labret = surLeVisage(0, -0.132, 0.006);
+    tete.add(ellipsoide(jade, labret.x, labret.y, labret.z, 0.014, 0.014, 0.012));
     for (const cote of [-1, 1]) {
-      tete.add(forme(new THREE.SphereGeometry(0.02, 8, 6), jade, cote * 0.168, -0.04, 0.01));
-      if (tresses) tete.add(forme(new THREE.CapsuleGeometry(0.025, 0.22, 4, 6), mat("#1c120c"), cote * 0.14, -0.16, -0.06));
+      tete.add(ellipsoide(jade, cote * 0.168, -0.078, 0, 0.015, 0.015, 0.015));
+      if (tresses) tete.add(membre(v(cote * 0.13, -0.06, -0.09), v(cote * 0.15, -0.34, -0.03), 0.022, mat(CHEVEUX, { roughness: 0.75 })));
     }
   };
   /** Un museau de loup (cône pointé vers l'avant) avec sa truffe. */
   const museau = (matiere: THREE.Material, y: number, z: number) => {
-    const cone = forme(new THREE.ConeGeometry(0.075, 0.2, 8), matiere, 0, y, z);
+    const cone = forme(new THREE.ConeGeometry(0.075, 0.2, 12), matiere, 0, y, z);
     cone.rotation.x = Math.PI / 2; // la pointe du cône (+y) passe vers l'avant (+z)
-    tete.add(cone, forme(new THREE.SphereGeometry(0.025, 8, 6), mat("#1a1512"), 0, y, z + 0.1));
+    tete.add(cone, forme(new THREE.SphereGeometry(0.025, 10, 8), mat("#1a1512"), 0, y, z + 0.1));
   };
 
   switch (costume) {
     case null: // villageois : bandeau de jade, ou bonnet andin (chullo) pour un sur trois
-      cheveux("#1c120c");
+      cheveux(CHEVEUX);
       parure();
-      if (i % 3 === 0) tete.add(forme(new THREE.ConeGeometry(0.175, 0.26, 10), mat(PONCHOS[(i + 4) % 10]), 0, 0.17, -0.02));
+      if (i % 3 === 0) chullo(PONCHOS[(i + 4) % 10]);
       else bandeau();
       break;
     case "loup": {
       const fourrure = mat("#5a5048");
       for (const x of [-0.1, 0.1]) tete.add(forme(new THREE.ConeGeometry(0.055, 0.17, 4), fourrure, x, 0.18, -0.02));
       museau(fourrure, -0.05, 0.2);
-      const bajoues = forme(new THREE.SphereGeometry(0.15, 12, 8), mat("#8a7c6c"), 0, -0.09, 0.05);
+      const bajoues = forme(new THREE.SphereGeometry(0.15, 16, 10), mat("#8a7c6c"), 0, -0.09, 0.05);
       bajoues.scale.set(1.2, 0.6, 0.9);
       tete.add(bajoues);
       break;
     }
     case "chasseur": { // capuche et col de cuir
-      const cuir = mat("#5a3b22");
-      cheveux("#1c120c");
-      const capuche = cheveux("#5a3b22", 0.215);
-      capuche.rotation.x = -0.75;
-      tete.add(forme(new THREE.TorusGeometry(0.15, 0.06, 8, 16), cuir, 0, -0.17, 0).rotateX(Math.PI / 2));
+      cheveux(CHEVEUX);
+      cheveux("#5a3b22", 0.215);
+      tete.add(forme(new THREE.TorusGeometry(0.15, 0.06, 10, 20), mat("#5a3b22"), 0, -0.26, 0).rotateX(Math.PI / 2));
       parure(false);
-      const arc = forme(new THREE.TorusGeometry(0.34, 0.012, 6, 20, Math.PI), mat("#6b4423"), 0, 0.55, -0.24);
+      const arc = forme(new THREE.TorusGeometry(0.34, 0.012, 6, 24, Math.PI), mat("#6b4423"), 0, 0.55, -0.26);
       arc.rotation.z = Math.PI / 2;
       corps.add(arc);
       break;
     }
     case "conquistador": {
       const acier = mat("#b9c0c8", { metalness: 0.9, roughness: 0.25 });
-      tete.add(forme(new THREE.SphereGeometry(0.185, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), acier, 0, 0.02));
-      const bord = forme(new THREE.CylinderGeometry(0.25, 0.25, 0.015, 20), acier, 0, 0.02);
+      tete.add(forme(new THREE.SphereGeometry(0.185, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), acier, 0, 0.02));
+      const bord = forme(new THREE.CylinderGeometry(0.25, 0.25, 0.015, 24), acier, 0, 0.02);
       bord.scale.z = 1.35; // le casque « morion » : un bord allongé devant et derrière
-      const crete = forme(new THREE.TorusGeometry(0.185, 0.014, 6, 16, Math.PI), acier, 0, 0.02);
+      const crete = forme(new THREE.TorusGeometry(0.185, 0.014, 6, 20, Math.PI), acier, 0, 0.02);
       crete.rotation.y = Math.PI / 2;
       tete.add(bord, crete);
       ["#c0392b", "#e2a93b"].forEach((couleur, k) => { // le plumet
-        const plume = forme(new THREE.ConeGeometry(0.03, 0.3, 5), mat(couleur), (k - 0.5) * 0.05, 0.32, -0.12);
+        const plume = forme(new THREE.ConeGeometry(0.03, 0.3, 6), mat(couleur), (k - 0.5) * 0.05, 0.32, -0.12);
         plume.rotation.set(-0.45, 0, (0.5 - k) * 0.5);
         tete.add(plume);
       });
-      for (const cote of [-1, 1]) { // la moustache
-        const poil = forme(new THREE.CapsuleGeometry(0.013, 0.07, 4, 6), mat("#2a1a10"), cote * 0.04, -0.055, 0.158);
-        poil.rotation.z = cote * 1.2;
-        tete.add(poil);
+      // La moustache, de part et d'autre sous le nez, et la barbiche pointue sous la lèvre.
+      const poil = mat("#2a1a10", { roughness: 0.8 });
+      for (const cote of [-1, 1]) {
+        tete.add(membre(surLeVisage(cote * 0.008, -0.076, 0.007), surLeVisage(cote * 0.048, -0.09, 0.004), 0.008, poil));
       }
-      const mousquet = forme(new THREE.CylinderGeometry(0.018, 0.024, 1, 8), mat("#3a2414"), 0, 0.31, 0.36);
+      const barbiche = surLeVisage(0, -0.155, 0.004);
+      tete.add(ellipsoide(poil, barbiche.x, barbiche.y, barbiche.z, 0.014, 0.03, 0.012));
+      const mousquet = forme(new THREE.CylinderGeometry(0.018, 0.024, 1, 8), mat("#3a2414"), 0, 0.24, 0.34);
       mousquet.rotation.z = Math.PI / 2.2;
       corps.add(mousquet);
       break;
     }
     case "sorciere": { // grand chapeau pointu de cuir, collier de fioles (vie et mort)
-      cheveux("#1c120c");
+      cheveux(CHEVEUX);
       parure();
       const chapeau = mat("#4a3626");
-      tete.add(forme(new THREE.CylinderGeometry(0.3, 0.3, 0.015, 20), chapeau, 0, 0.13));
-      const pointe = forme(new THREE.ConeGeometry(0.15, 0.45, 12), chapeau, 0, 0.36, -0.03);
+      tete.add(forme(new THREE.CylinderGeometry(0.3, 0.3, 0.015, 24), chapeau, 0, 0.13));
+      const pointe = forme(new THREE.ConeGeometry(0.15, 0.45, 16), chapeau, 0, 0.36, -0.03);
       pointe.rotation.x = -0.15;
       tete.add(pointe);
-      corps.add(forme(new THREE.TorusGeometry(0.145, 0.008, 6, 20), mat("#c99a3a"), 0, 0.72, 0.01).rotateX(Math.PI / 2));
-      corps.add(forme(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), lum("#59ff8a"), -0.06, 0.6, 0.2)); // potion de vie
-      corps.add(forme(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), lum("#ff4d5e"), 0.06, 0.6, 0.2));  // potion de mort
+      corps.add(forme(new THREE.TorusGeometry(0.09, 0.008, 6, 20), mat("#c99a3a"), 0, 0.645, 0.01).rotateX(Math.PI / 2));
+      corps.add(forme(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), lum("#59ff8a"), -0.06, 0.55, 0.215)); // potion de vie
+      corps.add(forme(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8), lum("#ff4d5e"), 0.06, 0.55, 0.215));  // potion de mort
       break;
     }
     case "pretre": {
-      cheveux("#1c120c");
+      cheveux(CHEVEUX);
       parure();
       const or = mat("#e2a93b", { emissive: "#b97a12", emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.4 });
       const disque = forme(new THREE.CylinderGeometry(0.3, 0.3, 0.02, 24), or, 0, 0.05, -0.13);
@@ -266,21 +517,23 @@ function personnage(i: number, costume: Costume) {
     }
     case "voyante": { // turban, bandeau de jade, troisième œil, boule de cristal bleu nuit
       parure();
-      tete.add(forme(new THREE.CylinderGeometry(0.2, 0.17, 0.24, 18), mat("#6b4a2e"), 0, 0.21, -0.01));
+      tete.add(forme(new THREE.CylinderGeometry(0.2, 0.17, 0.24, 24), mat("#6b4a2e"), 0, 0.21, -0.01));
       bandeau(0.09);
       tete.add(
-        forme(new THREE.SphereGeometry(0.02, 10, 8), mat("#f4efe6", { roughness: 0.3 }), 0, 0.062, 0.158),
-        forme(new THREE.SphereGeometry(0.009, 8, 6), mat("#120c08"), 0, 0.062, 0.176)
+        forme(new THREE.SphereGeometry(0.02, 12, 8), mat("#f4efe6", { roughness: 0.3 }), 0, 0.062, 0.16),
+        forme(new THREE.SphereGeometry(0.009, 8, 6), mat("#120c08"), 0, 0.062, 0.178)
       );
-      corps.add(forme(new THREE.SphereGeometry(0.09, 20, 14),
-        mat("#1d2f6b", { emissive: "#2f5fd0", emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.2 }), 0, 0.38, 0.36));
+      // La boule, posée au creux des jambes croisées.
+      corps.add(forme(new THREE.SphereGeometry(0.085, 24, 16),
+        mat("#1d2f6b", { emissive: "#2f5fd0", emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.2 }), 0, 0.25, 0.32));
       const lueur = new THREE.PointLight("#6f8cff", 3, 3);
-      lueur.position.set(0, 0.45, 0.45);
+      lueur.position.set(0, 0.32, 0.42);
       corps.add(lueur);
       break;
     }
     case "skinwalker": { // un mannequin blanc, lisse, sans yeux, avec un sourire
-      const sourire = forme(new THREE.TorusGeometry(0.06, 0.007, 6, 16, Math.PI), mat("#3a3a3a"), 0, -0.035, 0.152);
+      const bouche = surLeVisage(0, -0.1, 0.002);
+      const sourire = forme(new THREE.TorusGeometry(0.06, 0.007, 6, 20, Math.PI), mat("#3a3a3a"), bouche.x, bouche.y, bouche.z);
       sourire.rotation.set(-0.3, 0, Math.PI); // l'arc tourné vers le bas : un U, donc un sourire
       tete.add(sourire);
       break;
@@ -290,13 +543,14 @@ function personnage(i: number, costume: Costume) {
       const boucle = mat("#d9a441");
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
-        tete.add(forme(new THREE.SphereGeometry(0.065, 10, 8), boucle, Math.cos(a) * 0.13, 0.11 + 0.03 * Math.sin(3 * a), Math.sin(a) * 0.13 - 0.03));
+        tete.add(forme(new THREE.SphereGeometry(0.065, 12, 8), boucle, Math.cos(a) * 0.13, 0.11 + 0.03 * Math.sin(3 * a), Math.sin(a) * 0.13 - 0.03));
       }
-      tete.add(forme(new THREE.SphereGeometry(0.08, 10, 8), boucle, 0, 0.17, -0.03));
+      tete.add(forme(new THREE.SphereGeometry(0.08, 12, 8), boucle, 0, 0.17, -0.03));
       for (const x of [-0.09, 0, 0.09]) tete.add(forme(new THREE.SphereGeometry(0.022, 8, 6), lum("#fff6e0"), x, 0.13, 0.12));
       const rose = new THREE.MeshBasicMaterial({ color: "#ff7fa8", transparent: true, opacity: 0.75 });
       for (const cote of [-1, 1]) {
-        const verre = forme(new THREE.SphereGeometry(0.042, 12, 8), rose, cote * 0.06, 0.03, 0.165);
+        const oeil = surLeVisage(cote * 0.062, 0, 0.012);
+        const verre = forme(new THREE.SphereGeometry(0.042, 12, 8), rose, oeil.x, oeil.y, oeil.z);
         verre.scale.set(1, 0.85, 0.25);
         const aile = forme(new THREE.SphereGeometry(1, 12, 8), mat("#f4efe6"), cote * 0.22, 0.6, -0.2);
         aile.scale.set(0.05, 0.26, 0.16);
@@ -313,10 +567,13 @@ function personnage(i: number, costume: Costume) {
       cheveux("#6a5a48", 0.205);
       museau(peauDeLoup, 0.17, 0.15);
       for (const x of [-0.09, 0.09]) tete.add(forme(new THREE.ConeGeometry(0.05, 0.15, 4), peauDeLoup, x, 0.26, 0));
-      tete.add(forme(new THREE.BoxGeometry(0.09, 0.02, 0.01), lum("#f4efe6"), 0, -0.065, 0.158));
+      const dents = surLeVisage(0, -0.101, 0.008);
+      tete.add(forme(new THREE.BoxGeometry(0.07, 0.016, 0.01), lum("#f4efe6"), dents.x, dents.y, dents.z));
       break;
     }
   }
+  fusionner(tete);
+  fusionner(corps);
   return { corps, tete };
 }
 
@@ -360,6 +617,7 @@ function estrade() {
  * PATTERN : une seule silhouette articulée plutôt que deux modèles (debout, assis) qu'on échangerait.
  * POURQUOI : la transition est continue. Le buste descend, la robe raccourcit, les jambes croisées
  * apparaissent et les bras suivent leurs mains : on le voit vraiment s'asseoir.
+ * Il est sculpté comme les villageois (même buste, même crâne, même visage), avec un manteau en poncho.
  * Renvoie aussi son œil droit (il portera le reflet) et sa tête (la caméra la suit).
  */
 function oracle() {
@@ -367,59 +625,71 @@ function oracle() {
   const silhouette = new THREE.Group();  // tout le corps, à l'échelle de l'oracle
   silhouette.scale.setScalar(TAILLE_ORACLE);
   groupe.add(silhouette);
-  const robe = mat("#1d1410");
-  const peau = mat("#a07a5c");
+  const robe = mat("#1d1410", { roughness: 0.95 });
+  const couleurPeau = "#a07a5c";
+  const peau = mat(couleurPeau, { roughness: 0.6 });
   const or = mat("#e2a93b", { metalness: 0.7, roughness: 0.35, emissive: "#6b4708", emissiveIntensity: 0.5 });
 
-  // Debout : une longue robe jusqu'au sol. Sa géométrie part de y = 0 (translate) : en l'étirant
-  // en hauteur (scale.y), son pied reste au sol et seul son haut monte ou descend avec le buste.
-  const geometrieRobe = new THREE.CylinderGeometry(0.3, 0.38, 1, 14);
-  geometrieRobe.translate(0, 0.5, 0);
-  const jupe = new THREE.Mesh(geometrieRobe, robe);
-  // Assis : les jambes croisées.
-  const jambes = forme(new THREE.SphereGeometry(0.38, 16, 10), robe, 0, 0.13, 0.05);
+  // Debout : une longue robe évasée jusqu'au sol. Son profil va de y = 0 à 1 : en l'étirant en hauteur
+  // (scale.y), son pied reste au sol et seul son haut monte ou descend avec le buste.
+  const jupe = new THREE.Mesh(tournee([[0.37, 0], [0.33, 0.25], [0.28, 0.6], [0.24, 0.85], [0.21, 1]], 0.8), robe);
+  // Assis : les jambes croisées, sous la robe (une boule aplatie, étirée par poser()).
+  const jambes = forme(BOULE, robe, 0, 0.13, 0.05);
 
-  // Le haut du corps (buste, collier, tête) : un groupe qu'on monte ou descend d'un bloc.
+  // Le haut du corps (buste, manteau, collier, cou, tête) : un groupe qu'on monte ou descend d'un bloc.
   const haut = new THREE.Group();
-  haut.add(forme(new THREE.CylinderGeometry(0.13, 0.34, 0.62, 12), robe, 0, 0.47));
-  haut.add(forme(new THREE.TorusGeometry(0.15, 0.03, 8, 20), or, 0, 0.72, 0).rotateX(Math.PI / 2)); // collier
+  haut.add(
+    forme(BUSTE, robe),
+    forme(PONCHO, mat("#1d1410", { roughness: 0.95, side: THREE.DoubleSide })),
+    forme(rayure(0.3, 0.035), or),
+    forme(new THREE.TorusGeometry(0.095, 0.022, 8, 24), or, 0, 0.645, 0.01).rotateX(Math.PI / 2), // collier
+    membre(v(0, 0.6, 0), v(0, 0.74, 0.01), 0.045, peau)
+  );
 
   // Bras : une capsule qu'on étire entre l'épaule et la main (voir poser()).
-  const bras = [0, 1].map(() => new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.3, 4, 8), robe));
-  const mains = [0, 1].map(() => new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), peau));
+  const bras = [0, 1].map(() => new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.3, 6, 12), robe));
+  const mains = [0, 1].map(() => ellipsoide(peau, 0, 0, 0, 0.042, 0.05, 0.04));
   // Le bâton, tenu dans la main droite, surmonté du disque d'Inti.
   const baton = forme(new THREE.CylinderGeometry(0.02, 0.025, 2.1, 8), mat("#3a2414"), 0.42, 1.05, 0.05);
   const disque = forme(new THREE.CylinderGeometry(0.16, 0.16, 0.02, 20), or, 0.42, 2.12, 0.05).rotateX(Math.PI / 2);
   silhouette.add(jupe, jambes, haut, ...bras, ...mains, baton, disque);
 
   const tete = new THREE.Group();
-  tete.position.y = 0.93;
-  tete.add(forme(new THREE.SphereGeometry(0.17, 24, 18), peau));
-  tete.add(forme(new THREE.SphereGeometry(0.02, 10, 8), peau, 0, -0.035, 0.165));
-  const cheveux = forme(new THREE.SphereGeometry(0.182, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), mat("#d8d4cc"));
+  tete.position.y = HAUTEUR_TETE;
+  tete.scale.setScalar(ECHELLE_TETE);
+  tete.add(forme(CRANE, peau));
+  visage(tete, peau, couleurPeau, "#d8d4cc", false); // sourcils blancs ; ses yeux sont à part, plus bas
+  const blancs = mat("#d8d4cc", { roughness: 0.75 });
+  const cheveux = forme(new THREE.SphereGeometry(0.18, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.6), blancs);
   cheveux.rotation.x = -0.95; // bien en arrière : rien ne doit toucher les yeux
-  tete.add(cheveux);
+  tete.add(cheveux, ellipsoide(blancs, 0, -0.06, -0.075, 0.15, 0.14, 0.11));
   // Couronne de plumes en éventail, derrière la tête.
   const plumes = ["#e2a93b", "#b5322a", "#2f8f6f"];
   for (let k = -4; k <= 4; k++) {
     const a = k * 0.3;
-    const plume = forme(new THREE.ConeGeometry(0.035, 0.3, 4), mat(plumes[Math.abs(k) % 3]), Math.sin(a) * 0.24, 0.08 + Math.cos(a) * 0.24, -0.1);
+    const plume = forme(new THREE.ConeGeometry(0.035, 0.3, 6), mat(plumes[Math.abs(k) % 3]), Math.sin(a) * 0.24, 0.08 + Math.cos(a) * 0.24, -0.1);
     plume.rotation.z = -a;
     tete.add(plume);
   }
-  // Les yeux aveugles : grands, blancs, légèrement lumineux, sans pupille.
+  fusionner(tete);
+  // Les yeux aveugles : grands, blancs, légèrement lumineux, sans pupille. Ajoutés APRÈS la fusion :
+  // l'œil droit doit rester un maillage à lui, qui portera le reflet.
   const blanc = mat("#f4f8ff", { emissive: "#bcd6ff", emissiveIntensity: 0.55, roughness: 0.15 });
-  const yeux = [-0.065, 0.065].map(x => forme(new THREE.SphereGeometry(0.034, 32, 24), blanc, x, 0.035, 0.135));
+  const yeux = [-1, 1].map(cote => {
+    const centre = surLeVisage(cote * 0.062, 0, -0.012);
+    return forme(new THREE.SphereGeometry(RAYON_OEIL_ORACLE, 32, 24), blanc, centre.x, centre.y, centre.z);
+  });
   tete.add(...yeux);
   haut.add(tete);
+  fusionner(haut);
 
   const epaule = new THREE.Vector3(), main = new THREE.Vector3(), axe = new THREE.Vector3();
-  const VERTICAL = new THREE.Vector3(0, 1, 0);
+  const LONGUEUR_BRAS = 0.39; // la capsule des bras : 0,3 + deux demi-sphères de 0,045
   // Où sont les mains : debout (bâton tenu haut, bras gauche le long du corps), puis assis
   // (bâton tenu plus bas, main gauche sur le genou). Coordonnées de la silhouette.
   const MAINS = {
-    debout: [new THREE.Vector3(-0.27, 0.95, 0.06), new THREE.Vector3(0.42, 1.0, 0.05)],
-    assis: [new THREE.Vector3(-0.17, 0.28, 0.33), new THREE.Vector3(0.42, 0.42, 0.05)]
+    debout: [new THREE.Vector3(-0.29, 0.74, 0.08), new THREE.Vector3(0.42, 0.98, 0.05)],
+    assis: [new THREE.Vector3(-0.27, 0.22, 0.24), new THREE.Vector3(0.42, 0.42, 0.05)]
   };
 
   function poser(assis: number, pas: number) {
@@ -430,18 +700,17 @@ function oracle() {
     jupe.scale.y = 0.16 + hautY; // de la taille du buste jusqu'au sol
     jupe.rotation.x = 0.05 * Math.sin(pas) * debout;
     jambes.visible = assis > 0;
-    jambes.scale.set(assis, 0.4 * assis, assis);
+    jambes.scale.set(0.38 * assis, 0.152 * assis, 0.38 * assis);
     [-1, 1].forEach((cote, k) => {
-      epaule.set(cote * 0.21, 0.62 + hautY, 0.02);
+      epaule.set(cote * 0.185, 0.56 + hautY, 0);
       main.lerpVectors(MAINS.debout[k], MAINS.assis[k], assis);
       if (k === 0) main.y += 0.03 * Math.sin(pas) * debout; // le bras libre se balance
       mains[k].position.copy(main);
-      // CONCEPT : setFromUnitVectors donne la rotation qui amène l'axe de la capsule (vertical)
-      // sur la direction épaule → main. On la place au milieu, et on l'étire à la bonne longueur.
+      // Même calcul que membre(), mais refait à chaque image : la capsule suit la main.
       axe.subVectors(main, epaule);
       bras[k].position.copy(epaule).addScaledVector(axe, 0.5);
-      bras[k].scale.y = axe.length() / 0.4; // 0,4 = longueur de la capsule (0,3 + deux demi-sphères)
-      bras[k].quaternion.setFromUnitVectors(VERTICAL, axe.normalize());
+      bras[k].scale.y = axe.length() / LONGUEUR_BRAS;
+      bras[k].quaternion.setFromUnitVectors(HAUT, axe.normalize());
     });
   }
   poser(0, 0);
@@ -829,7 +1098,7 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
   groupeOracle.position.copy(PLACE_ORACLE);
   village.updateMatrixWorld(true);
   const OEIL = oeil.getWorldPosition(new THREE.Vector3());
-  const RAYON_OEIL = 0.034 * TAILLE_ORACLE;
+  const RAYON_OEIL = RAYON_OEIL_ORACLE * TAILLE_ORACLE * ECHELLE_TETE; // dans le monde : l'œil suit la taille de l'oracle et de sa tête
 
   // Le reflet : la scène des rôles, filmée de la place de l'oracle, rendue dans une texture.
   // POURQUOI HalfFloat : pas de tone mapping dans une texture ; en 8 bits le feu y serait tout blanc.
@@ -843,9 +1112,10 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
   // Une calotte de sphère posée sur l'œil, pour que le reflet en suive la courbure.
   // ATTENTION : les UV d'origine d'une sphère s'enroulent autour du pôle. On les remplace par une
   // projection à plat (x, y → u, v), inversée en x : un reflet est un miroir.
-  const calotte = new THREE.SphereGeometry(0.0346, 40, 16, 0, Math.PI * 2, 0, 0.8);
+  // Un poil plus grande que l'œil (× 1,02) : posée dessus, elle ne s'y enfonce pas.
+  const calotte = new THREE.SphereGeometry(RAYON_OEIL_ORACLE * 1.02, 40, 16, 0, Math.PI * 2, 0, 0.8);
   calotte.rotateX(Math.PI / 2); // le pôle de la calotte regarde vers +z, comme l'œil
-  const rayonCalotte = 0.0346 * Math.sin(0.8);
+  const rayonCalotte = RAYON_OEIL_ORACLE * 1.02 * Math.sin(0.8);
   const points = calotte.attributes.position, uv = calotte.attributes.uv;
   for (let k = 0; k < points.count; k++) {
     uv.setXY(k, 0.5 - points.getX(k) / (2 * rayonCalotte), 0.5 + points.getY(k) / (2 * rayonCalotte));
@@ -855,7 +1125,16 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
   }));
   oeil.add(reflet); // enfant de l'œil : il a le même centre, sans calcul de position
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.005, 300);
+  // ATTENTION, LE PLAN PROCHE (near) : la carte graphique range la profondeur de chaque pixel sur
+  // 24 bits, répartis en 1/distance. Presque toute la précision va donc aux premiers mètres, et la
+  // finesse au loin vaut environ distance² / (near × 16 millions). Avec near = 0,005 m, à 40 m on ne
+  // distingue plus deux surfaces à moins de 2 cm : la porte du grand temple, collée à 1 cm de sa
+  // façade, clignotait (« z-fighting »). D'où un near de 10 cm, réduit seulement quand la caméra
+  // plonge dans l'œil de l'oracle (voir nearSelonLOeil), où il ne reste que quelques centimètres.
+  const NEAR = 0.1;
+  const camera = new THREE.PerspectiveCamera(50, 1, NEAR, 300);
+  /** Le plan proche au quart de la distance à l'œil : toujours devant la surface la plus proche, jamais trop près. */
+  const nearSelonLOeil = () => THREE.MathUtils.clamp(camera.position.distanceTo(OEIL) * 0.25, 0.005, NEAR);
   const surCercle = (angle: number, rayon: number, y: number, sortie: THREE.Vector3) =>
     sortie.set(Math.cos(angle) * rayon, y, Math.sin(angle) * rayon);
 
@@ -871,7 +1150,8 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
     new THREE.Vector3(0.8, 2.4, 7.2)
   ]);
   const CIEL = new THREE.Vector3(-4, 9, -40); // le premier regard : la lune, au-dessus des montagnes
-  const presOeil = OEIL.clone().add(new THREE.Vector3(0, 0, 0.25));
+  // 0,16 m : l'œil (sculpté, plus petit qu'avant) remplit le même tiers de l'image qu'à 0,25 m autrefois.
+  const presOeil = OEIL.clone().add(new THREE.Vector3(0, 0, 0.16));
   const versOeil = presOeil.clone().sub(descente.points[descente.points.length - 1]); // le travelling avant
   const dansOeil = OEIL.clone().add(new THREE.Vector3(0, 0, RAYON_OEIL + 0.03));
   const arriveeRoles = new THREE.Vector3(0, 1.3, -1.6);
@@ -968,6 +1248,8 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
       camera.position.copy(descente.getPointAt(lisse(0, T.arrivee, t)))
         .addScaledVector(versOeil, lisse(T.arrivee - 1, T.oeil, t))
         .lerp(dansOeil, lisse(T.oeil, T.entree - 0.2, t));
+      camera.near = nearSelonLOeil();
+      camera.updateProjectionMatrix();
       // Le regard : la lune, puis le cercle (à peine tiré vers l'oracle qui marche : plus, et le feu
       // sortirait de l'image d'un téléphone tenu debout), puis l'oracle qui arrive, puis son œil.
       suiviOracle.lerpVectors(FEU, positionTete, 0.15);
@@ -996,6 +1278,7 @@ export function lancerIntro(toile: HTMLCanvasElement, voile: HTMLDivElement, fin
       camera.position.lerpVectors(REGARD, arriveeRoles, lisse(E + 7, T.noir + 1, t));
       // Le champ s'élargit pendant que l'œil s'ouvre, AVANT que le regard ne bouge : jamais les deux à la fois.
       camera.fov = THREE.MathUtils.lerp(42, 55, lisse(E, E + 2.5, t));
+      camera.near = NEAR; // ici, rien n'approche la caméra : l'oracle n'est pas dans la scène des rôles
       camera.updateProjectionMatrix();
       // CONCEPT : sin(2π·u), pour u de 0 à 1, fait un aller-retour complet : 0 → droite → gauche → 0.
       // Passé dans lisse(), u démarre et finit en douceur : le regard part et revient sans secousse.
