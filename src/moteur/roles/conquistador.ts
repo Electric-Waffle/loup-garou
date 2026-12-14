@@ -74,6 +74,8 @@ const conquistador: Role = {
 
   recevoir(tag, meta, r, partie, moi) {
     if (tag !== "mort" || meta.cause !== "vote" || !moi.memoire.balle || moi.memoire.garde) return;
+    // Option « Prise d'otage » désactivée : voté, il meurt comme un autre.
+    if (!partie.priseDOtage) return;
     // Sans pouvoir (Ancien), enchanté ou maudit : il meurt comme un autre.
     if (partie.estEmpeche(moi, "conquistador")) return;
     prendreEnOtage(partie, moi);

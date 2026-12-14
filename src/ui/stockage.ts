@@ -57,6 +57,9 @@ export interface Donnees {
   relique: string;                        // alias de la relique de la prochaine partie (reliques/index.ts)
   totem: boolean;                         // totem d'immunité : donné la nuit 1, utilisable avant chaque vote
   hybrides: ModeHybrides;                 // comment les hybrides passés chez les loups vivent avec la meute
+  choixHybride: boolean;                  // les cartes hybrides choisissent leur camp (sinon elles restent du village)
+  priseDOtage: boolean;                   // le Conquistador voté peut prendre le maire en otage
+  verrou: boolean;                        // rôles verrouillés : ni la distribution ni les joueurs assis ne changent
   ficheAuClic: boolean;                   // en partie, un clic sur un joueur ouvre la fiche de sa carte
 }
 
@@ -146,10 +149,13 @@ function parDefaut(): Donnees {
     totem: false,
     // Des réglages enregistrés avant l'option « Hybrides » n'ont pas ce champ : charger() le complète.
     hybrides: MODE_HYBRIDES_PAR_DEFAUT,
+    choixHybride: true,
+    priseDOtage: true,
     // Le Pyramide de Chichén Itzá : aucun effet. Des réglages enregistrés avant les reliques n'ont pas ce champ :
     // charger() le complète avec cette valeur.
     // Désactivée par défaut : sans elle, un clic hors des cibles ne fait rien, comme avant.
     relique: RELIQUE_PAR_DEFAUT,
+    verrou: false,
     ficheAuClic: false
   };
 }
@@ -206,6 +212,8 @@ export function charger(): Donnees {
       ...lu,
       cartes: cartesFusionnees,
       distribution: distributionValide ? distributionLue : {},
+      // Distribution jetée (rôle supprimé du code) : la garder verrouillée bloquerait toute redistribution.
+      verrou: distributionValide && lu.verrou === true,
       // Une relique supprimée du code depuis l'enregistrement : retour à la Pyramide de Chichén Itzá, comme pour les cartes.
       relique: lu.relique !== undefined && RELIQUES[lu.relique] ? lu.relique : RELIQUE_PAR_DEFAUT
     };
@@ -327,4 +335,29 @@ export function lireImage(fichier: File, taille = 256): Promise<string> {
     // pour que les fonctions soient en place avant que la lecture ne commence.
     lecteur.readAsDataURL(fichier);
   });
+}
+
+/**
+ * LE VERROU des rôles : ce que les réglages deviennent quand on veut les changer alors que `avant.verrou` est mis.
+ * La distribution, le nombre de loups et les joueurs assis restent ; tout le reste (débat, relique, images,
+ * noms, places autour de la table) change librement. Appelée par App.tsx sur CHAQUE modification.
+ *
+ * POURQUOI ici, en plus des boutons grisés : « quoi qu'il arrive ». Les boutons préviennent l'oracle ; cette
+ * fonction garantit la règle, même pour un bouton ajouté demain qui oublierait le verrou.
+ * PATTERN : fonction pure (mêmes entrées, même sortie, rien de modifié), donc testable sans navigateur.
+ * ATTENTION : retirer le verrou (apres.verrou false) est toujours permis, sinon on ne pourrait plus en sortir.
+ */
+export function respecterLeVerrou(avant: Donnees, apres: Donnees): Donnees {
+  if (!avant.verrou || !apres.verrou) return apres;
+  // Échanger deux places garde les mêmes joueurs assis : permis. En ajouter ou en retirer un : non.
+  const memesAssis = apres.table.length === avant.table.length && avant.table.every(id => apres.table.includes(id));
+  // Un joueur assis supprimé des réglages est remis : sa carte lui reste attribuée.
+  const disparus = avant.joueurs.filter(j => avant.table.includes(j.id) && !apres.joueurs.some(a => a.id === j.id));
+  return {
+    ...apres,
+    joueurs: disparus.length ? [...apres.joueurs, ...disparus] : apres.joueurs,
+    table: memesAssis ? apres.table : avant.table,
+    distribution: avant.distribution,
+    nbLoups: avant.nbLoups
+  };
 }

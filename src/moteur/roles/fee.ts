@@ -24,6 +24,7 @@ const fee: Role = {
   image: "🧚",
   camp: "village",
   hybride: true,
+  choisitSonCamp: true,
   description: "Un esprit des sources sacrées. La première nuit, elle choisit en secret de rester Fée ou de devenir Alux, un esprit farceur au service des loups. À partir de la 2e nuit, elle enchante un joueur : il ne peut rien faire de la nuit.",
   explication: [
     "La première nuit, elle choisit en secret son camp : rester Fée, avec le village, ou devenir Alux, avec les loups. L'Alux a exactement le même pouvoir.",

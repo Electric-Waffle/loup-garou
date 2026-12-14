@@ -29,15 +29,16 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { Partie, type Apparence, type JoueurInitial } from "../moteur/partie";
 import { Explications } from "./Explications";
 import { Oracle } from "./Oracle";
+import { Manipulation } from "./Manipulation";
 import { Intro } from "./Intro";
 import { FINS_CADRAN, type FinCadran } from "./Cadran";
 import { Options } from "./Options";
 import { PartieVue, type EtapeAnnulable } from "./PartieVue";
 import { Preparation } from "./Preparation";
-import { cartesActives, charger, sauver, type CarteReglage, type Donnees } from "./stockage";
+import { cartesActives, charger, respecterLeVerrou, sauver, type CarteReglage, type Donnees } from "./stockage";
 
 /** Les onglets possibles. Une union de chaînes : TypeScript refuse toute autre valeur. */
-type Page = "options" | "preparation" | "partie" | "oracle" | "explications";
+type Page = "options" | "preparation" | "partie" | "manip" | "oracle" | "explications";
 
 /* -------------------------------------------------------------------------------------
  *  Fonctions de préparation du lancement (en dehors du composant)
@@ -118,6 +119,8 @@ export function App() {
   // Explications. La pile doit survivre à ce détour, comme la partie elle-même.
   // POURQUOI une ref : la modifier ne doit pas redessiner ; le rendu suit déjà chaque action (rafraichir).
   const historique = useRef<EtapeAnnulable[]>([]);
+  // Le joueur choisi sur la page Manip ("" = aucun). Ici, pour qu'une fiche en jeu puisse l'ouvrir directement.
+  const [joueurManip, setJoueurManip] = useState("");
   // Cinématique à l'ouverture, sauf si le système demande de limiter les animations (accessibilité).
   const [intro, setIntro] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Boutons de test des fins du cadran : ouverts d'un clic sur le soleil du titre, en partie.
@@ -152,6 +155,24 @@ export function App() {
     sauver(donnees);
   }, [donnees]);
 
+  /** Le seul chemin des pages pour changer les réglages : le verrou des rôles y est appliqué (stockage.ts). */
+  function modifier(suivantes: Donnees) {
+    setDonnees(avant => respecterLeVerrou(avant, suivantes));
+  }
+
+  /**
+   * Une correction faite depuis la page Manip. Même principe que PartieVue.agir : une copie AVANT l'action, pour
+   * que « Annuler » fonctionne aussi sur ces corrections. Lève l'erreur du moteur : la page l'affiche.
+   */
+  function corriger(action: () => void, annonce: string) {
+    if (!partie) return;
+    const photo: EtapeAnnulable = { partie: partie.copie(), annonce };
+    action();
+    historique.current.push(photo);
+    if (historique.current.length > 40) historique.current.shift();
+    rafraichir();
+  }
+
   /** Appelée par Preparation.tsx quand on clique sur "Lancer la partie". */
   function lancer() {
     // Une partie en cours serait perdue, sans retour possible (même « Annuler » repart de zéro) : on demande.
@@ -168,6 +189,8 @@ export function App() {
       cartesFantomes: donnees.cartesFantomes,
       totem: donnees.totem,
       hybrides: donnees.hybrides,
+      choixHybride: donnees.choixHybride,
+      priseDOtage: donnees.priseDOtage,
       relique: donnees.relique
     });
 
@@ -194,6 +217,8 @@ export function App() {
   // l'écran (table en haut, panneau en bas, aucun défilement de la page). Les autres pages
   // défilent normalement. Voir « Téléphone » dans styles.css.
   const classeApp = page === "partie" ? "app app-partie" : "app";
+  // La page de jeu reste en place (cachée) pendant qu'on est sur Manip : la retirer remettrait à zéro le minuteur.
+  const jeuMonte = partie !== null && (page === "partie" || page === "manip");
 
   return (
     <div className={classeApp}>
@@ -221,6 +246,11 @@ export function App() {
               Partie
             </button>
           )}
+          {partie && (
+            <button className={classeOnglet("manip", page)} onClick={() => setPage("manip")}>
+              Manip
+            </button>
+          )}
           {/* Le mode d'emploi de l'oracle, puis les règles : consultables à tout moment, même en partie. */}
           <button className={classeOnglet("oracle", page)} onClick={() => setPage("oracle")}>
             Oracle
@@ -246,18 +276,31 @@ export function App() {
 
       <main>
         {page === "options" && (
-          <Options donnees={donnees} modifier={setDonnees} />
+          <Options donnees={donnees} modifier={modifier} />
         )}
 
         {page === "preparation" && (
-          <Preparation donnees={donnees} modifier={setDonnees} lancer={lancer} />
+          <Preparation donnees={donnees} modifier={modifier} lancer={lancer} />
         )}
 
         {/* Les deux conditions sont nécessaires : TypeScript sait ainsi que `partie` n'est
             pas null quand on la passe à PartieVue. */}
-        {page === "partie" && partie && (
-          <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest}
-            historique={historique.current} remplacer={setPartie} />
+        {jeuMonte && partie && (
+          // "contents" : la boîte n'existe pas pour la mise en page ; "none" : tout est caché mais garde son état.
+          <div style={{ display: page === "partie" ? "contents" : "none" }}>
+            <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest}
+              historique={historique.current} remplacer={setPartie}
+              manipuler={id => { setJoueurManip(id); setPage("manip"); }} />
+          </div>
+        )}
+
+        {page === "manip" && partie && (
+          <Manipulation partie={partie} idChoisi={joueurManip} choisir={setJoueurManip} corriger={corriger}
+            derniereAction={historique.current[historique.current.length - 1]?.annonce}
+            annuler={() => {
+              const precedente = historique.current.pop();
+              if (precedente) setPartie(precedente.partie);
+            }} />
         )}
 
         {page === "oracle" && <Oracle />}

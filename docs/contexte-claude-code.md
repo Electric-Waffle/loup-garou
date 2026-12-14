@@ -357,6 +357,16 @@ Un modificateur de partie, choisi à la préparation (une seule par partie, `Par
 - Interface : un `<select>` en haut des Options (`Donnees.relique`), la relique rappelée dans « Tour N · 💧 », la page Explications (section Reliques) et l'écran de fin, qui rappelle le lore.
 - **Page Oracle** (`ui/Oracle.tsx`) : le tutoriel de l'oracle (gestes, boutons, corrections). Les autres pages n'expliquent plus les gestes (appui long, échange de places) : c'est ici qu'on les documente.
 
+### Manipulation en jeu et verrou des rôles
+
+**Page Manip** (onglet présent pendant une partie, ou « Manipuler ce joueur » dans la fiche) : `ui/Manipulation.tsx` (liste des joueurs, carte, tags, mort ; un second joueur se désigne dans une fenêtre avec la table) et `moteur/manipulation.ts` (réutilise `retirerDuJeu` / `ramenerEnJeu` / `nommerMaire`). Chaque geste passe par `corriger()` (App.tsx), donc « Annuler » fonctionne. `PartieVue` reste montée et cachée pendant ce temps : le minuteur continue.
+
+**Options de partie** : `choixHybride` (décoché : Fée, Prêtre, Beau Parleur non appelés la nuit 1 ; le Rat ne peut que mordre) et `priseDOtage` (décoché : le Conquistador voté meurt).
+
+**Verrou** (`Donnees.verrou`, bouton de Préparer) : `respecterLeVerrou()` (stockage.ts), appliquée par App à toute modification, gèle la distribution, `nbLoups` et les joueurs assis (les places s'échangent). Les boutons concernés sont aussi grisés (Préparer et Options).
+
+**Appui long** (`PlaceDeTable`, Table.tsx) : 500 ms, et le `contextmenu` tactile d'Android vaut appui long ; images non saisissables ; `Modale` ne se ferme au clic sur le fond que si l'appui y a commencé. En Préparer, « 🛠 Choisir les cartes » fait la même chose sans geste.
+
 ## 6. Le cas d'étude de référence
 « L'Ancien amoureux du Chasseur » (`docs/cas-particulier.md`, rejoué par `npm test` et `npm run scenario`). Les loups mordent l'Ancien et la Sorcière empoisonne le Chasseur. À l'aube, l'Ancien transforme sa mort en `vie_perdue`, puis le Chasseur meurt. L'Ancien meurt alors de chagrin (amoureux). Le Chasseur tire sur le loup, et le village gagne.
 

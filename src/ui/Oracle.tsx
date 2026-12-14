@@ -129,7 +129,7 @@ export function Oracle() {
             <li><strong>Qui joue ?</strong> Cochez les présents : ils s'assoient à la table.</li>
             <li><strong>Touchez deux sièges</strong> l'un après l'autre : les deux joueurs échangent leur place. Placez-les comme ils sont assis en vrai.</li>
             <li><strong>Distribuer</strong> tire les cartes au hasard, en respectant le nombre de loups. Changer ce nombre efface la distribution.</li>
-            <li><strong>Appui long (2 secondes)</strong> sur un siège, ou clic droit à la souris : choisissez vous-même la carte de ce joueur, parmi celles qui ne sont pas encore distribuées.</li>
+            <li><strong>Appui long</strong> sur un siège, ou clic droit à la souris : choisissez vous-même la carte de ce joueur, parmi celles qui ne sont pas encore distribuées.</li>
             <li><strong>Lancer la partie</strong> reste collé en bas de l'écran : il dit ce qui manque tant qu'il est grisé.</li>
           </ul>
         </div>
@@ -210,7 +210,7 @@ export function Oracle() {
         <div className="regles">
           <ul>
             <li><strong>La table</strong> montre le prénom, la carte et les tags de chacun (en icônes ; « +2 » s'il y en a trop). Les morts sont grisés.</li>
-            <li><strong>Appui long (2 secondes)</strong> sur un siège, ou clic droit : la fiche du joueur, avec sa carte et ses tags en toutes lettres.</li>
+            <li><strong>Appui long</strong> sur un siège, ou clic droit : la fiche du joueur, avec sa carte et ses tags en toutes lettres.</li>
             <li>Avec le réglage <em>Fiche de la carte au clic</em>, un simple toucher ouvre la fiche, quand il n'y a personne à désigner.</li>
             <li><strong>▼ Réduire</strong> replie le panneau pour voir toute la table ; il se rouvre de lui-même à l'étape suivante.</li>
             <li><strong>📜 Journal</strong> : tout ce qui s'est passé depuis le début, secrets compris.</li>

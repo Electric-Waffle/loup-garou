@@ -69,6 +69,7 @@ const CAUSES: Record<string, string> = {
   isole: "dernier de la meute, dévoré par la nuit",
   conquistador: "abattu par le conquistador",
   roulotte: "emporté par la balle du Pok-ta-pok",
+  oracle: "écarté par l'oracle",
   skinwalker: "mort dans la nuit"
 };
 
@@ -177,7 +178,8 @@ export function PartieVue({
   quitter,
   finTest,
   historique,
-  remplacer
+  remplacer,
+  manipuler
 }: {
   partie: Partie;
   rafraichir: () => void;
@@ -188,6 +190,8 @@ export function PartieVue({
   finTest?: { fin: FinCadran; n: number } | null;
   historique: EtapeAnnulable[];
   remplacer: (partie: Partie) => void;
+  /** Ouvre la page Manip sur ce joueur. */
+  manipuler: (idJoueur: string) => void;
 }) {
   // La décision à prendre maintenant, ou undefined s'il n'y en a pas.
   // FLUX : cette question est reposée à CHAQUE rendu. Il n'y a pas de boucle "pour chaque
@@ -548,7 +552,14 @@ export function PartieVue({
           titre={partie.titre(ouvert.role)}
           image={partie.image(ouvert.role)}
           fermer={() => setJoueurOuvert(null)}
-          joueur={<BlocJoueur partie={partie} joueur={ouvert} corriger={(action, defait) => { agir(action, defait); setJoueurOuvert(null); }} />}
+          joueur={
+            <>
+              <BlocJoueur partie={partie} joueur={ouvert} corriger={(action, defait) => { agir(action, defait); setJoueurOuvert(null); }} />
+              <button className="bouton bouton-large" onClick={() => { setJoueurOuvert(null); manipuler(ouvert.id); }}>
+                🛠 Manipuler ce joueur
+              </button>
+            </>
+          }
         />
       )}
 

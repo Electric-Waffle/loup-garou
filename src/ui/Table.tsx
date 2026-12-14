@@ -256,7 +256,9 @@ export function Table({ sieges, centre, trait = false }: { sieges: Siege[]; cent
  * ------------------------------------------------------------------------------------- */
 
 /** Durée de l'appui long, en millisecondes. */
-const DUREE_APPUI_LONG = 2000;
+// POURQUOI 500 ms : c'est le délai des téléphones eux-mêmes. Au-delà, le système s'empare du geste (menu du
+// navigateur, glisser d'image) et peut annuler le nôtre avant qu'il aboutisse.
+const DUREE_APPUI_LONG = 500;
 /** De combien de pixels le doigt peut bouger sans que ce soit un défilement (l'appui long est alors annulé). */
 const TOLERANCE_DEPLACEMENT = 12;
 
@@ -265,7 +267,7 @@ const TOLERANCE_DEPLACEMENT = 12;
  *
  * Menu (Siege.onMenu), deux gestes :
  *   - SOURIS : clic droit (évènement « contextmenu »), qui ouvre le menu tout de suite ;
- *   - DOIGT  : appui prolongé DUREE_APPUI_LONG, sans bouger.
+ *   - DOIGT  : appui prolongé (DUREE_APPUI_LONG), sans bouger.
  *
  * POURQUOI un composant à part et pas du code dans la boucle de Table : l'appui long a un état
  * (un minuteur, un drapeau) et utilise useRef, or un hook ne peut pas être appelé dans un map().
@@ -279,8 +281,9 @@ const TOLERANCE_DEPLACEMENT = 12;
  *   4. le doigt se lève : le navigateur envoie quand même un « click ». On l'avale grâce à
  *      `appuiLongFait`, sinon l'appui long ouvrirait le menu ET sélectionnerait le siège pour l'échange.
  *
- * ATTENTION : sur téléphone, le navigateur envoie aussi « contextmenu » après ~0,5 s d'appui. On
- * l'ignore pour le doigt (pointerType « touch ») : sans ça, le menu s'ouvrirait en 0,5 s et pas en 2 s.
+ * ATTENTION : sur Android, le navigateur envoie aussi « contextmenu » pendant l'appui : c'est SON appui long.
+ * On l'accepte comme le nôtre (le premier des deux ouvre le menu, `appuiLongFait` empêche le doublon).
+ * iOS ne l'envoie pas : le minuteur reste indispensable.
  */
 function PlaceDeTable({ siege, position }: { siege: Siege; position: CSSProperties }) {
   const minuteur = useRef<number | undefined>(undefined);
@@ -304,11 +307,15 @@ function PlaceDeTable({ siege, position }: { siege: Siege; position: CSSProperti
     // La souris passe par le clic droit ; seuls le doigt et le stylet font un appui long.
     if (!onMenu || evenement.pointerType === "mouse") return;
     depart.current = { x: evenement.clientX, y: evenement.clientY };
-    minuteur.current = window.setTimeout(() => {
-      appuiLongFait.current = true;
-      navigator.vibrate?.(30); // un petit retour tactile quand le menu s'ouvre (ignoré s'il n'existe pas)
-      onMenu();
-    }, DUREE_APPUI_LONG);
+    minuteur.current = window.setTimeout(ouvrirAuDoigt, DUREE_APPUI_LONG);
+  };
+
+  const ouvrirAuDoigt = () => {
+    arreter();
+    if (appuiLongFait.current) return;
+    appuiLongFait.current = true;
+    navigator.vibrate?.(30); // un petit retour tactile quand le menu s'ouvre (ignoré s'il n'existe pas)
+    onMenu?.();
   };
 
   const auDoigtBouge = (evenement: PointerEvent<HTMLElement>) => {
@@ -321,6 +328,7 @@ function PlaceDeTable({ siege, position }: { siege: Siege; position: CSSProperti
     if (!onMenu) return;
     evenement.preventDefault(); // pas de menu du navigateur (« Enregistrer l'image »…)
     if (typeDeDoigt.current === "mouse") onMenu();
+    else ouvrirAuDoigt();
   };
 
   const auClic = () => {
@@ -353,6 +361,8 @@ function PlaceDeTable({ siege, position }: { siege: Siege; position: CSSProperti
       onPointerCancel={onMenu ? arreter : undefined}
       onPointerLeave={onMenu ? arreter : undefined}
       onContextMenu={onMenu ? auClicDroit : undefined}
+      // Une image se « glisse » quand on la maintient : le navigateur annulerait alors l'appui.
+      onDragStart={onMenu ? evenement => evenement.preventDefault() : undefined}
     >
       {siege.contenu}
     </Balise>

@@ -18,6 +18,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function Modale({ fermer, children }: { fermer: () => void; children: ReactNode }) {
   // CONCEPT : useRef donne accès à l'élément HTML réel, pour appeler ses méthodes (showModal, close).
   const dialogue = useRef<HTMLDialogElement>(null);
+  // POURQUOI : une fenêtre ouverte par un appui long apparaît SOUS le doigt. Au relâchement, un clic tombe sur
+  // son fond et la refermait aussitôt. On ne ferme que si le doigt s'est aussi POSÉ sur le fond.
+  const appuiSurLeFond = useRef(false);
 
   // POURQUOI dans un effet : l'élément n'existe dans la page qu'APRÈS le rendu.
   // ATTENTION : l'événement « close » est écouté à la main. La prop onClose de React ne le reçoit
@@ -40,8 +43,9 @@ export function Modale({ fermer, children }: { fermer: () => void; children: Rea
       className="modale"
       // Clic sur le fond : la cible est le <dialog> lui-même, pas son contenu
       // (le contenu remplit toute la boîte, voir .modale-contenu dans styles.css).
+      onPointerDown={evenement => { appuiSurLeFond.current = evenement.target === dialogue.current; }}
       onClick={evenement => {
-        if (evenement.target === dialogue.current) dialogue.current?.close();
+        if (evenement.target === dialogue.current && appuiSurLeFond.current) dialogue.current?.close();
       }}
     >
       <div className="modale-contenu">

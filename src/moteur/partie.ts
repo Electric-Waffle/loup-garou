@@ -32,6 +32,8 @@ export interface OptionsPartie {
   relique?: string;          // alias de la relique de la partie ; absent = la Pyramide de Chichén Itzá (aucun effet)
   totem?: boolean;           // totem d'immunité : donné la nuit 1, utilisable avant chaque vote
   hybrides?: ModeHybrides;   // comment les hybrides passés chez les loups vivent avec la meute (hybrides.ts)
+  choixHybride?: boolean;    // les cartes hybrides choisissent leur camp (absent = oui)
+  priseDOtage?: boolean;     // le Conquistador voté peut prendre le maire en otage (absent = oui)
 }
 
 export interface DecisionCourante {
@@ -124,6 +126,13 @@ export class Partie {
   relique: Relique;
   /** L'option « Hybrides » (page Options) : voir hybrides.ts. */
   modeHybrides: ModeHybrides;
+  /**
+   * Les cartes hybrides ont-elles le choix de leur camp ? Sinon Fée, Prêtre et Beau Parleur restent du village
+   * (leur question de la nuit 1 n'est pas posée), et le Rat mordu ne peut que mordre un loup.
+   */
+  choixHybride: boolean;
+  /** Le Conquistador voté avec sa balle prend-il le maire en otage, ou meurt-il comme un autre ? */
+  priseDOtage: boolean;
   /** Ce que la relique retient d'un tour à l'autre (première victime déjà prise, larme utilisée…). */
   etatRelique: Record<string, any> = {};
 
@@ -133,6 +142,8 @@ export class Partie {
     this.cartesFantomes = options.cartesFantomes ?? false;
     this.totemActif = options.totem ?? false;
     this.modeHybrides = options.hybrides ?? MODE_HYBRIDES_PAR_DEFAUT;
+    this.choixHybride = options.choixHybride ?? true;
+    this.priseDOtage = options.priseDOtage ?? true;
     // POURQUOI le repli sur le défaut si l'alias est inconnu : des réglages enregistrés peuvent citer
     // une relique supprimée du code depuis ; mieux vaut la Pyramide de Chichén Itzá qu'une partie qui plante.
     this.relique = RELIQUES[options.relique ?? RELIQUE_PAR_DEFAUT] ?? RELIQUES[RELIQUE_PAR_DEFAUT];
@@ -650,6 +661,8 @@ export class Partie {
     const presents = [...aliasPresents].map(alias => this.role(alias));
     this.file = presents
       .filter(r => r.appelNuit && r.decision && peutAgir(r, this.tour))
+      // Hybrides sans choix : la nuit 1, la Fée, le Prêtre et le Beau Parleur n'ont rien à faire.
+      .filter(r => this.choixHybride || this.tour !== 1 || !r.choisitSonCamp)
       // Sans priorité : en fin de nuit, après toutes les cartes numérotées.
       .sort((a, b) => (a.priorite ?? 999) - (b.priorite ?? 999))
       .map(r => r.alias);

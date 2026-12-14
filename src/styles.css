@@ -603,6 +603,10 @@ button.siege { cursor: pointer; }
 /* Siège à menu (appui long) : pas de sélection de texte ni de loupe/menu du navigateur pendant l'appui,
    et un appui prolongé ne doit pas déclencher de zoom (touch-action). */
 .siege-menu { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+/* L'image d'un siège ne reçoit pas le doigt : pas de menu « enregistrer l'image » ni de glisser à sa place. */
+.siege-menu img { pointer-events: none; -webkit-user-drag: none; }
+.champ-manipulation { justify-content: space-between; margin: .4rem 0; }
+.champ-manipulation select { flex: 1; min-width: 0; max-width: 14rem; }
 button.siege:hover { border-color: var(--accent); }
 /* Un nom ou un titre trop long se termine par « … » au lieu d'élargir le siège. */
 .siege-nom, .siege-carte-titre { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

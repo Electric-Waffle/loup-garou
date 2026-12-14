@@ -56,6 +56,8 @@ export function Preparation({
   const [erreur, setErreur] = useState<string | null>(null);
   // Le joueur dont on choisit la carte à la main (menu ouvert par clic droit ou appui long), ou null.
   const [idDuMenu, setIdDuMenu] = useState<string | null>(null);
+  // Mode « choisir les cartes » : un simple appui ouvre le menu, au lieu de sélectionner pour échanger les places.
+  const [modeCartes, setModeCartes] = useState(false);
 
   /* -----------------------------------------------------------------------------------
    *  Valeurs dérivées : recalculées à chaque rendu à partir de `donnees`.
@@ -198,6 +200,19 @@ export function Preparation({
     setIdDuMenu(null);
   }
 
+  /**
+   * Prend la carte d'un autre joueur, qui reçoit celle du joueur du menu (ou plus aucune s'il n'en avait pas).
+   * La composition de la partie ne change donc pas.
+   */
+  function echangerLesCartes(idAutre: string) {
+    if (!idDuMenu) return;
+    const distribution = { ...donnees.distribution, [idDuMenu]: donnees.distribution[idAutre] };
+    if (carteActuelle) distribution[idAutre] = carteActuelle;
+    else delete distribution[idAutre];
+    modifier({ ...donnees, distribution });
+    setIdDuMenu(null);
+  }
+
   /** Bouton "Distribuer les cartes" / "Redistribuer". */
   function lancerDistribution() {
     // POURQUOI un try/catch : le moteur lève une Error si la distribution est impossible
@@ -241,9 +256,10 @@ export function Preparation({
     const siege: Siege = {
       id: idJoueur,
       classe: estSelectionne ? "siege-selection" : "",
-      onClick: () => cliquerSiege(idJoueur),
+      onClick: () => (modeCartes && !donnees.verrou ? setIdDuMenu(idJoueur) : cliquerSiege(idJoueur)),
       // Clic droit ou appui de 2 secondes : choisir sa carte parmi celles qui restent.
-      onMenu: () => {
+      // Rôles verrouillés : pas de menu de cartes.
+      onMenu: donnees.verrou ? undefined : () => {
         setSelection(null); // un siège en attente d'échange ne doit pas le rester derrière le menu
         setIdDuMenu(idJoueur);
       },
@@ -277,7 +293,7 @@ export function Preparation({
           {donnees.joueurs.map(joueur => (
             <li key={joueur.id}>
               <label>
-                <input type="checkbox" checked={table.includes(joueur.id)} onChange={() => basculer(joueur.id)} />
+                <input type="checkbox" checked={table.includes(joueur.id)} disabled={donnees.verrou} onChange={() => basculer(joueur.id)} />
                 <Visuel src={joueur.image} nom={joueur.nom} taille={28} />
                 {joueur.nom}
               </label>
@@ -297,14 +313,41 @@ export function Preparation({
             min={1}
             max={Math.max(1, table.length - 1)}
             value={donnees.nbLoups}
+            disabled={donnees.verrou}
             onChange={evenement => changerNbLoups(evenement.target.value)}
           />
         </Reglage>
         {/* Le moteur exige au moins 3 joueurs : le bouton est désactivé en dessous. */}
-        <button className="bouton bouton-large" onClick={lancerDistribution} disabled={table.length < 3}>
+        <button className="bouton bouton-large" onClick={lancerDistribution} disabled={table.length < 3 || donnees.verrou}>
           {libelleBoutonDistribution}
         </button>
         {erreur && <p className="erreur">{erreur}</p>}
+        {/* Verrou des rôles : disponible dès que chaque joueur assis a sa carte. */}
+        <button
+          className={donnees.verrou ? "bouton bouton-large bouton-principal" : "bouton bouton-large"}
+          aria-pressed={donnees.verrou}
+          disabled={!donnees.verrou && !distributionValide}
+          onClick={() => {
+            setModeCartes(false);
+            modifier({ ...donnees, verrou: !donnees.verrou });
+          }}
+        >
+          {donnees.verrou ? "🔒 Rôles verrouillés (déverrouiller)" : "🔓 Verrouiller les rôles"}
+        </button>
+        {donnees.verrou ? (
+          <p className="aide">Les cartes, les joueurs assis et le nombre de loups ne changent plus. Les places s'échangent encore.</p>
+        ) : (
+          <button
+            className={modeCartes ? "bouton bouton-large bouton-principal" : "bouton bouton-large"}
+            aria-pressed={modeCartes}
+            onClick={() => {
+              setModeCartes(!modeCartes);
+              setSelection(null);
+            }}
+          >
+            {modeCartes ? "✓ Terminer : touche un joueur pour sa carte" : "🛠 Choisir les cartes à la main"}
+          </button>
+        )}
 
         {/* POURQUOI désactiver tant que la distribution n'est pas valide : lancer() (App.tsx)
             suppose que chaque joueur assis existe et a une carte. Ce bouton est ce qui
@@ -344,6 +387,19 @@ export function Preparation({
                 </button>
               ))}
             </div>
+          )}
+          {/* Une carte déjà prise : on l'échange avec son porteur. */}
+          {table.some(id => id !== idDuMenu && donnees.distribution[id]) && (
+            <>
+              <h3>Échanger avec un joueur</h3>
+              <div className="actions">
+                {table.filter(id => id !== idDuMenu && donnees.distribution[id]).map(id => (
+                  <button key={id} className="bouton bouton-petit" onClick={() => echangerLesCartes(id)}>
+                    {joueursParId.get(id)!.nom} · {titre(donnees.distribution[id])}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </Modale>
       )}

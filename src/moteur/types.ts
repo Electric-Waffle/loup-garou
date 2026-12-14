@@ -128,6 +128,8 @@ export interface Role {
    * entière, distribuable seule.
    */
   hybride?: boolean;
+  /** Carte qui choisit son camp la nuit 1 (Fée, Prêtre, Beau Parleur) : elle n'est pas appelée ce soir-là si le choix est désactivé. */
+  choisitSonCamp?: boolean;
 
   /**
    * Carte sans porteur fixe : renvoie les joueurs qui se réveillent pour elle (vide = sautée).

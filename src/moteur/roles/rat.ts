@@ -43,11 +43,14 @@ const rat: Role = {
   },
 
   // Pas de « ne rien faire » : une décision urgente doit être jouée, et le Rat doit choisir.
-  decision: (_partie, moi) => ({
-    message: `Les loups se rendorment. ${moi.nom}, le rat, a été dévoré : touchez-lui la tête pour qu'il choisisse en silence.`,
+  decision: (partie, moi) => ({
+    message: partie.choixHybride
+      ? `Les loups se rendorment. ${moi.nom}, le rat, a été dévoré : touchez-lui la tête pour qu'il choisisse en silence.`
+      : `Les loups se rendorment. ${moi.nom}, le rat, a été dévoré : il mord un loup (le choix de la meute est désactivé).`,
     choix: [
       { id: "mordre", label: "Mordre un loup", cible: "aucune" },
-      { id: "transformer", label: "Rejoindre la meute", cible: "aucune" }
+      // Hybrides sans choix : il ne peut pas rejoindre la meute.
+      ...(partie.choixHybride ? [{ id: "transformer", label: "Rejoindre la meute", cible: "aucune" as const }] : [])
     ]
   }),
 

@@ -217,6 +217,28 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
         </Reglage>
 
         <Reglage
+          titre="Choix de camp des hybrides"
+          aide="Coché : la Fée, le Prêtre et le Beau Parleur choisissent leur camp la première nuit, et le Rat mordu choisit. Décoché : Fée, Prêtre et Beau Parleur restent du village, et le Rat mordu mord forcément un loup."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.choixHybride}
+            onChange={evenement => modifier({ ...donnees, choixHybride: evenement.target.checked })}
+          />
+        </Reglage>
+
+        <Reglage
+          titre="Prise d'otage du Conquistador"
+          aide="Coché : voté avec sa balle, il prend le maire en otage au lieu de mourir. Décoché : il meurt comme un autre ; il garde son tir de nuit."
+        >
+          <input
+            type="checkbox"
+            checked={donnees.priseDOtage}
+            onChange={evenement => modifier({ ...donnees, priseDOtage: evenement.target.checked })}
+          />
+        </Reglage>
+
+        <Reglage
           titre="Cartes fantômes"
           aide="Les cartes activées mais pas distribuées sont aussi appelées la nuit (seulement « Passer ») : personne ne sait lesquelles sont vraiment en jeu."
         >
@@ -304,10 +326,12 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
               joueur={joueur}
               regler={patch => reglerJoueur(joueur.id, patch)}
               supprimer={() => supprimerJoueur(joueur.id)}
+              verrou={donnees.verrou}
             />
           ))}
         </ul>
-        <button className="bouton" onClick={ajouterJoueur}>+ Ajouter un joueur</button>
+        <button className="bouton" onClick={ajouterJoueur} disabled={donnees.verrou}>+ Ajouter un joueur</button>
+        {donnees.verrou && <p className="aide">🔒 Rôles verrouillés (page Préparer) : on ne peut ni ajouter ni supprimer de joueur.</p>}
       </section>
     </div>
   );
@@ -432,11 +456,14 @@ function CarteReglable({
 function LigneJoueur({
   joueur,
   regler,
-  supprimer
+  supprimer,
+  verrou
 }: {
   joueur: JoueurProfil;
   regler: (patch: Partial<JoueurProfil>) => void;
   supprimer: () => void;
+  /** Rôles verrouillés : supprimer un joueur effacerait la distribution. */
+  verrou: boolean;
 }) {
   return (
     <li>
@@ -448,7 +475,7 @@ function LigneJoueur({
         aria-label="Nom du joueur"
       />
       <ChoixImage onImage={image => regler({ image: image })} />
-      <button className="bouton bouton-danger" onClick={supprimer} aria-label={`Supprimer ${joueur.nom}`}>
+      <button className="bouton bouton-danger" onClick={supprimer} disabled={verrou} aria-label={`Supprimer ${joueur.nom}`}>
         ✕
       </button>
     </li>

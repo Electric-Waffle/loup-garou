@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { aube } from "./aube";
 import { composer } from "./distribution";
 import { EVENEMENTS } from "./evenements";
+import * as manipulation from "./manipulation";
 import { Partie } from "./partie";
 import { donnerTag } from "./recevoir";
 import { LISTE_RELIQUES, RELIQUES } from "./reliques";
@@ -3066,4 +3067,85 @@ test("Corrections : nommer maire enlève l'écharpe à l'ancien ; un mort ne peu
   assert.deepEqual(p.joueursAvecTag("maire").map(j => j.id), ["j3"]);
   p.retirerDuJeu("j4");
   assert.throws(() => p.nommerMaire("j4"), /mort/);
+});
+
+/* ---------- Page Manip : les corrections à la main ---------- */
+
+const tableDeManip = (roles: string[], options = {}) =>
+  new Partie(roles.map((role, i) => ({ id: `j${i}`, nom: `J${i}`, image: "", role })), options);
+
+test("Manip : changer de carte donne une mémoire neuve, les fèves du Marchand, et oublie les décisions de l'ancienne", () => {
+  const p = tableDeManip(["loup", "chasseur", "villageois", "villageois"]);
+  p.mettreEnAttente("chasseur", p.joueur("j1"));
+  manipulation.changerCarte(p, "j1", "marchand");
+  assert.equal(p.joueur("j1").role, "marchand");
+  assert.ok(p.aTag(p.joueur("j1"), "or"));
+  assert.deepEqual(p.attente, []);
+});
+
+test("Manip : un tag posé à la main contourne les règles et dure comme celui d'une carte", () => {
+  const p = tableDeManip(["loup", "villageois", "villageois", "villageois"]);
+  manipulation.ajouterTag(p, "j1", "protege");
+  manipulation.ajouterTag(p, "j1", "mordu"); // le moteur l'aurait bloqué : la main passe
+  assert.ok(p.aTag(p.joueur("j1"), "mordu"));
+  assert.ok(p.aTagDe(p.joueur("j1"), "protege", "salvateur"));
+  manipulation.ajouterTag(p, "j2", "enchante");
+  assert.equal(p.joueur("j2").tags[0].expire, "aube");
+  manipulation.retirerTag(p, "j2", "enchante");
+  assert.equal(p.joueur("j2").tags.length, 0);
+  assert.throws(() => manipulation.ajouterTag(p, "j2", "mort"));
+});
+
+test("Manip : les tags à deux, et un seul maire", () => {
+  const p = tableDeManip(["loup", "villageois", "villageois", "villageois"]);
+  assert.throws(() => manipulation.ajouterTag(p, "j1", "amoureux"), /autre joueur/);
+  manipulation.ajouterTag(p, "j1", "amoureux", "j2");
+  assert.deepEqual(p.partenairesDe(p.joueur("j1")).map(j => j.id), ["j2"]);
+  assert.deepEqual(p.partenairesDe(p.joueur("j2")).map(j => j.id), ["j1"]);
+  manipulation.ajouterTag(p, "j1", "maire");
+  manipulation.ajouterTag(p, "j3", "maire");
+  assert.deepEqual(p.joueursAvecTag("maire").map(j => j.id), ["j3"]);
+});
+
+test("Manip : sortir du jeu ne déclenche rien, tuer suit les règles, ramener enlève le tag mort", () => {
+  const p = tableDeManip(["loup", "villageois", "villageois", "villageois"]);
+  manipulation.ajouterTag(p, "j1", "amoureux", "j2");
+  manipulation.sortirDuJeu(p, "j1");
+  assert.equal(p.joueur("j1").vivant, false);
+  assert.equal(p.joueur("j2").vivant, true, "aucun chagrin");
+  manipulation.ramener(p, "j1");
+  manipulation.tuer(p, "j1");
+  assert.equal(p.joueur("j2").vivant, false, "le chagrin s'applique");
+  manipulation.ramener(p, "j1");
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.equal(p.aTag(p.joueur("j1"), "mort"), false);
+});
+
+/* ---------- Options : choix de camp des hybrides, prise d'otage ---------- */
+
+test("Hybrides sans choix : Fée, Prêtre et Beau Parleur ne sont pas appelés la nuit 1, le Rat ne peut que mordre", () => {
+  const roles = ["loup", "fee", "pretre", "beau-parleur", "rat", "villageois"];
+  const avec = tableDeManip(roles);
+  const sans = tableDeManip(roles, { choixHybride: false });
+  for (const alias of ["fee", "pretre", "beau-parleur"]) {
+    assert.ok(avec.file.includes(alias), `${alias} choisit`);
+    assert.equal(sans.file.includes(alias), false, `${alias} ne choisit pas`);
+  }
+  sans.mettreEnAttente("rat", sans.joueur("j4"));
+  assert.deepEqual(sans.decisionCourante()!.decision.choix.map(c => c.id), ["mordre"]);
+  // Dès la nuit 2, la Fée enchante comme d'habitude.
+  sans.tour = 2;
+  sans.attente = [];
+  sans.commencerNuit();
+  assert.ok(sans.file.includes("fee"));
+});
+
+test("Prise d'otage désactivée : le Conquistador voté meurt comme un autre", () => {
+  const roles = ["loup", "conquistador", "villageois", "villageois", "villageois"];
+  const avec = tableDeManip(roles);
+  donnerTag(avec, avec.joueur("j1"), "mort", { cause: "vote" });
+  assert.equal(avec.joueur("j1").vivant, true);
+  const sans = tableDeManip(roles, { priseDOtage: false });
+  donnerTag(sans, sans.joueur("j1"), "mort", { cause: "vote" });
+  assert.equal(sans.joueur("j1").vivant, false);
 });
