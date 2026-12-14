@@ -359,7 +359,7 @@ Un modificateur de partie, choisi à la préparation (une seule par partie, `Par
 
 ### Manipulation en jeu et verrou des rôles
 
-**Page Manip** (onglet présent pendant une partie, ou « Manipuler ce joueur » dans la fiche) : `ui/Manipulation.tsx` (liste des joueurs, carte, tags, mort ; un second joueur se désigne dans une fenêtre avec la table) et `moteur/manipulation.ts` (réutilise `retirerDuJeu` / `ramenerEnJeu` / `nommerMaire`). Chaque geste passe par `corriger()` (App.tsx), donc « Annuler » fonctionne. `PartieVue` reste montée et cachée pendant ce temps : le minuteur continue.
+**Page Manip** (pas d'onglet : on y arrive par le bouton « Manipuler » de la fiche d'un joueur, `ui/FicheJoueur.tsx`, ouverte par appui long ou clic droit sur son siège ; la fiche ne montre que la carte et ce qu'elle fait) : `ui/Manipulation.tsx` (liste des joueurs, carte, tags, mort ; un second joueur se désigne dans une fenêtre avec la table) et `moteur/manipulation.ts` (réutilise `retirerDuJeu` / `ramenerEnJeu` / `nommerMaire`). Chaque geste passe par `corriger()` (App.tsx), donc « Annuler » fonctionne. `PartieVue` reste montée et cachée pendant ce temps : le minuteur continue.
 
 **Options de partie** : `choixHybride` (décoché : Fée, Prêtre, Beau Parleur non appelés la nuit 1 ; le Rat ne peut que mordre) et `priseDOtage` (décoché : le Conquistador voté meurt).
 

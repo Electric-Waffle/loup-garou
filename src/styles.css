@@ -605,8 +605,6 @@ button.siege { cursor: pointer; }
 .siege-menu { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 /* L'image d'un siège ne reçoit pas le doigt : pas de menu « enregistrer l'image » ni de glisser à sa place. */
 .siege-menu img { pointer-events: none; -webkit-user-drag: none; }
-.champ-manipulation { justify-content: space-between; margin: .4rem 0; }
-.champ-manipulation select { flex: 1; min-width: 0; max-width: 14rem; }
 button.siege:hover { border-color: var(--accent); }
 /* Un nom ou un titre trop long se termine par « … » au lieu d'élargir le siège. */
 .siege-nom, .siege-carte-titre { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -651,14 +649,6 @@ button.siege:hover { border-color: var(--accent); }
 .derniers-resultats .aide { margin: 0 0 .2rem; }
 .info-privee { background: #183a33; border-left: 3px solid var(--jade); border-radius: 4px; padding: .5rem .7rem; margin: .25rem 0; }
 /* La fiche d'un joueur ouverte depuis la table (BlocJoueur, au-dessus de la fiche de sa carte). */
-.fiche-joueur { padding: 0 2rem .8rem 0; margin-bottom: .9rem; border-bottom: 1px solid var(--bord); }
-.fiche-joueur-entete { display: flex; align-items: center; gap: .7rem; }
-.fiche-joueur-entete h2 { margin: 0; }
-/* Les corrections de l'oracle, sous les tags : séparées, pour qu'on ne les touche pas par hasard. */
-.fiche-corrections { margin-top: .9rem; padding-top: .6rem; border-top: 1px dashed var(--bord); }
-.fiche-corrections h3 { margin: 0 0 .2rem; font-size: 1rem; color: var(--accent); }
-.fiche-corrections .actions .bouton { min-height: 44px; }
-.fiche-joueur-tags { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .3rem; font-size: 1.02rem; }
 
 .journal { margin-top: 1.2rem; border-top: 1px solid var(--bord); padding-top: .8rem; font-size: .82rem; }
 .journal summary { cursor: pointer; color: var(--texte-doux); }
@@ -1076,3 +1066,36 @@ button.khipu-case:disabled { cursor: default; opacity: .55; }
 /* Déjà dite : cochée, atténuée. */
 .khipu-dit { background: #2e4a2a; border-color: #4f8a45; }
 .khipu-dit .khipu-nombre::after { content: " ✓"; font-size: .8rem; color: #9fdc8f; }
+
+/* ---------- Fiche express d'un joueur (FicheJoueur.tsx) ---------- */
+.fiche-express { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; }
+.fiche-express h2, .fiche-express p { margin: 0; }
+.fiche-express .visuel { border-width: 3px; border-color: var(--accent); }
+.fiche-express .bouton-manipuler { min-height: 60px; font-size: 1.2rem; margin-top: .6rem; }
+
+/* ---------- Page Manip ---------- */
+/* Une colonne de cartes, centrée ; l'écart est donné par le conteneur, pas par chaque section. */
+.page-manip { max-width: 34rem; display: flex; flex-direction: column; gap: .8rem; padding: 1rem .8rem 2rem; }
+.page-manip section + section { margin-top: 0; }
+.page-manip h2 { margin: .2rem 0 .5rem; }
+.page-manip .bouton { min-height: 46px; }
+.page-manip .champ { min-height: 46px; }
+.manip-barre { display: flex; justify-content: space-between; gap: .6rem; }
+.manip-joueur { display: flex; align-items: center; gap: .9rem; }
+.manip-joueur > div { flex: 1; min-width: 0; }
+.manip-joueur .aide { margin: .3rem 0 0; }
+.manip-choix { font-size: 1.15rem; }
+/* Les tags : une grille d'interrupteurs, deux colonnes au téléphone. */
+.manip-tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .4rem; }
+.manip-tag {
+  display: flex; align-items: center; gap: .5rem; min-height: 46px; padding: .35rem .5rem; text-align: left;
+  font: inherit; font-size: .88rem; line-height: 1.2; cursor: pointer; color: var(--texte-doux);
+  background: #120c08; border: 1px solid var(--bord); border-radius: var(--rayon);
+}
+.manip-tag small { display: block; font-size: .75rem; }
+.manip-tag-actif { color: var(--texte); background: #4a3214; border: 2px solid var(--accent); }
+.manip-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.manip-large { grid-column: 1 / -1; }
+/* La table dans la fenêtre de choix : carrée, et jamais plus haute que l'écran. */
+.table-manip .table { max-width: min(100%, 60dvh); }
+.fiche-express-nom { font-family: var(--police-titres); font-size: 1.15rem; color: var(--texte); letter-spacing: .04em; }

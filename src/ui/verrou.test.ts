@@ -20,7 +20,7 @@ function verrouilles(): Donnees {
     priseDOtage: true,
     relique: "temple-divin",
     verrou: true,
-    ficheAuClic: false
+    ficheJoueur: true
   };
 }
 

@@ -60,7 +60,7 @@ export interface Donnees {
   choixHybride: boolean;                  // les cartes hybrides choisissent leur camp (sinon elles restent du village)
   priseDOtage: boolean;                   // le Conquistador voté peut prendre le maire en otage
   verrou: boolean;                        // rôles verrouillés : ni la distribution ni les joueurs assis ne changent
-  ficheAuClic: boolean;                   // en partie, un clic sur un joueur ouvre la fiche de sa carte
+  ficheJoueur: boolean;                   // en partie, l'appui long sur un joueur ouvre sa fiche (et, par elle, la page Manip)
 }
 
 /**
@@ -156,7 +156,9 @@ function parDefaut(): Donnees {
     // Désactivée par défaut : sans elle, un clic hors des cibles ne fait rien, comme avant.
     relique: RELIQUE_PAR_DEFAUT,
     verrou: false,
-    ficheAuClic: false
+    // Un nouveau nom de champ, pour que les réglages enregistrés avec l'ancien (ficheAuClic, décoché par défaut)
+    // ne cachent pas la page Manip : un champ absent prend cette valeur.
+    ficheJoueur: true
   };
 }
 

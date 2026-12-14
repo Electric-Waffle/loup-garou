@@ -19,7 +19,7 @@
  *    4. <EtapeDeJour> : le panneau quand aucune décision n'est en cours ;
  *    5. <Minuteur>    : le compte à rebours du débat ;
  *    6. decrire() et <Journal> : l'affichage du journal ;
- *    7. <DerniersResultats> et <BlocJoueur> : les infos à montrer, la fiche d'un joueur.
+ *    7. <DerniersResultats> : les infos à montrer (la fiche d'un joueur est dans FicheJoueur.tsx).
  *
  *  FLUX d'un tour de carte (détaillé dans la note fonctionnement-du-code, parties 4 et 6) :
  *    1. à chaque rendu, on demande au moteur : partie.decisionCourante() ;
@@ -40,7 +40,7 @@ import { RELIQUE_PAR_DEFAUT } from "../moteur/reliques";
 import type { Entree, Joueur, OptionChoix } from "../moteur/types";
 import { Table, type Siege } from "./Table";
 import { basculeDeFin, Cadran, finDuCadran, TitreDeFin, type FinCadran } from "./Cadran";
-import { FicheCarte } from "./FicheCarte";
+import { FicheJoueur } from "./FicheJoueur";
 import { decouperTag } from "./libelles";
 import { Modale } from "./Modale";
 import { Khipu } from "./Khipu";
@@ -165,7 +165,7 @@ function selectionApresClic(selectionActuelle: string[], idClique: string, nombr
  * @param partie     l'objet du moteur. Il se modifie lui-même quand on appelle ses méthodes.
  * @param rafraichir fonction de App.tsx qui force un nouveau rendu (voir App.tsx)
  * @param dureeDebat durée du débat en minutes, depuis les réglages
- * @param ficheAuClic réglage : un clic sur un joueur sans cible à choisir ouvre la fiche de sa carte
+ * @param ficheJoueur réglage : l'appui long sur un joueur ouvre sa fiche (et, par elle, la page Manip)
  * @param quitter    fonction de App.tsx qui ferme la partie
  * @param historique la pile des copies pour « Annuler », gardée par App.tsx (voir agir et annuler)
  * @param remplacer  fonction de App.tsx qui remet une copie à la place de la partie
@@ -174,7 +174,7 @@ export function PartieVue({
   partie,
   rafraichir,
   dureeDebat,
-  ficheAuClic,
+  ficheJoueur,
   quitter,
   finTest,
   historique,
@@ -184,7 +184,7 @@ export function PartieVue({
   partie: Partie;
   rafraichir: () => void;
   dureeDebat: number;
-  ficheAuClic: boolean;
+  ficheJoueur: boolean;
   quitter: () => void;
   /** Boutons de test (soleil du titre) : une fin à montrer sur le cadran, sans toucher à la partie. */
   finTest?: { fin: FinCadran; n: number } | null;
@@ -257,13 +257,12 @@ export function PartieVue({
    * ATTENTION : cette fonction n'a rien à voir avec role.agir() des fichiers de rôles,
    * malgré le même nom.
    */
-  function agir(action: () => void, defait?: string) {
+  function agir(action: () => void) {
     // PATTERN « memento » : une photo de la partie AVANT l'action. « Annuler » la remettra en place.
     // POURQUOI ici : toutes les actions de l'oracle passent par agir() ; aucune n'est oubliée.
-    // defait : pour une correction, l'étape ne change pas ; dire « retour à Événement » n'apprendrait rien.
     const photo: EtapeAnnulable = {
       partie: partie.copie(),
-      annonce: defait ?? `retour à « ${courante?.titre ?? PHASES[partie.phase]} »`
+      annonce: `retour à « ${courante?.titre ?? PHASES[partie.phase]} »`
     };
     setAnnule(null);
     try {
@@ -446,21 +445,18 @@ export function PartieVue({
     let auClic: (() => void) | undefined = undefined;
     if (estCliquable) {
       auClic = () => cliquerJoueur(joueur.id);
-    } else if (ficheAuClic && !enVote && !enElection && possibles.length === 0) {
-      // Aucun joueur à désigner en ce moment : le clic ouvre la fiche de sa carte (la vraie,
-      // même celle d'un Skinwalker déguisé : c'est l'écran de l'oracle).
-      // POURQUOI seulement dans ce cas : sinon un clic hors des cibles ouvrirait une fiche
-      // au lieu d'être ignoré, et l'oracle croirait avoir choisi quelqu'un.
-      auClic = () => setJoueurOuvert(joueur.id);
     }
+    // POURQUOI un simple toucher n'ouvre plus la fiche : l'appui long le fait à tout moment, et un toucher à
+    // côté d'une cible ouvrait une fiche alors que l'oracle croyait avoir choisi quelqu'un.
 
     const siege: Siege = {
       id: joueur.id,
       classe: classesDuSiege(joueur, estPorteur, estCliquable),
       onClick: auClic,
-      // Appui long (2 s) ou clic droit : la fiche du joueur, à TOUT moment, même pendant un vote ou un choix de
-      // cible. C'est là que l'oracle trouve ses corrections (retirer, ramener, nommer maire).
-      onMenu: () => setJoueurOuvert(joueur.id),
+      // Appui long ou clic droit : la fiche du joueur, à TOUT moment, même pendant un vote ou un choix de cible.
+      // Son bouton « Manipuler » est la seule porte des corrections (page Manip). Réglage décoché : ni l'une ni
+      // l'autre. Sans onMenu, Table ne pose aucun geste d'appui long sur le siège.
+      onMenu: ficheJoueur ? () => setJoueurOuvert(joueur.id) : undefined,
       contenu: (
         <>
           <Visuel src={joueur.image} nom={joueur.nom} taille={44} />
@@ -544,22 +540,12 @@ export function PartieVue({
         trait={partie.separationDeTable() !== undefined}
       />
 
-      {/* RÉUTILISABLE : la même fiche que la page Explications, avec l'apparence de la partie,
-          précédée du joueur lui-même (ses tags en toutes lettres, illisibles sur le siège au téléphone). */}
       {ouvert && (
-        <FicheCarte
-          role={partie.role(ouvert.role)}
-          titre={partie.titre(ouvert.role)}
-          image={partie.image(ouvert.role)}
+        <FicheJoueur
+          partie={partie}
+          joueur={ouvert}
           fermer={() => setJoueurOuvert(null)}
-          joueur={
-            <>
-              <BlocJoueur partie={partie} joueur={ouvert} corriger={(action, defait) => { agir(action, defait); setJoueurOuvert(null); }} />
-              <button className="bouton bouton-large" onClick={() => { setJoueurOuvert(null); manipuler(ouvert.id); }}>
-                🛠 Manipuler ce joueur
-              </button>
-            </>
-          }
+          manipuler={partie.phase === "fin" ? undefined : () => { setJoueurOuvert(null); manipuler(ouvert.id); }}
         />
       )}
 
@@ -1495,80 +1481,3 @@ function AnnoncesDuDebut({ partie }: { partie: Partie }) {
   );
 }
 
-/**
- * Le joueur ouvert depuis la table : son nom, puis chacun de ses tags en toutes lettres.
- * Affiché en tête de la fiche de sa carte (FicheCarte, prop `joueur`).
- */
-function BlocJoueur({ partie, joueur, corriger }: {
-  partie: Partie;
-  joueur: Joueur;
-  /** Exécute une correction (par agir : elle est donc annulable), puis ferme la fiche. */
-  corriger: (action: () => void, defait: string) => void;
-}) {
-  const estMaire = partie.aTag(joueur, "maire");
-  const maireActuel = partie.joueursAvecTag("maire")[0];
-  return (
-    <div className="fiche-joueur">
-      <div className="fiche-joueur-entete">
-        <Visuel src={joueur.image} nom={joueur.nom} taille={48} />
-        <h2>{joueur.nom}{!joueur.vivant && " ⚰️"}</h2>
-      </div>
-      {joueur.tags.length === 0 ? (
-        <p className="aide">Aucun tag.</p>
-      ) : (
-        <ul className="fiche-joueur-tags">
-          {joueur.tags.map(tag => {
-            const { icone, texte } = decouperTag(tag.type);
-            return (
-              <li key={tag.type}>
-                <span aria-hidden="true">{icone ?? "•"}</span> {texte}
-                <span className="aide">{precisionDuTag(partie, joueur, tag.type)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {/* Les corrections de l'oracle : hors des règles, sans effet en chaîne (voir Partie.retirerDuJeu).
-          Après la fin de la partie, elles n'ont plus de sens. */}
-      {partie.phase !== "fin" && (
-        <div className="fiche-corrections">
-          <h3>Corrections de l'oracle</h3>
-          <p className="aide">Hors des règles, sans effet en chaîne. « ↶ Annuler » les défait.</p>
-          <div className="actions">
-            {joueur.vivant ? (
-              <button className="bouton" onClick={() => corriger(() => partie.retirerDuJeu(joueur.id), `${joueur.nom} revient en jeu`)}>
-                ⚰️ Retirer de la partie
-              </button>
-            ) : (
-              <button className="bouton" onClick={() => corriger(() => partie.ramenerEnJeu(joueur.id), `${joueur.nom} est de nouveau hors jeu`)}>
-                ✨ Ramener en jeu
-              </button>
-            )}
-            {joueur.vivant && !estMaire && (
-              <button className="bouton" onClick={() => corriger(() => partie.nommerMaire(joueur.id), `${joueur.nom} n'est plus maire${maireActuel ? `, l'écharpe revient à ${maireActuel.nom}` : ""}`)}>
-                🎖️ Nommer maire
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Un complément pour les tags qui désignent d'autres joueurs (« de Hugo »), sinon "".
- * shortcut : seulement les liens (amoureux, Arlequin) ; à étendre si d'autres tags pointent vers quelqu'un.
- */
-function precisionDuTag(partie: Partie, joueur: Joueur, type: string): string {
-  if (type === "amoureux") {
-    const noms = partie.partenairesDe(joueur).map(partenaire => partenaire.nom);
-    return noms.length ? ` — de ${noms.join(", ")}` : "";
-  }
-  if (type === "lie") {
-    const partenaire = partie.partenaireLie(joueur);
-    return partenaire ? ` — avec ${partenaire.nom}` : "";
-  }
-  return "";
-}

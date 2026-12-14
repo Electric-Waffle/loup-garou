@@ -246,11 +246,6 @@ export function App() {
               Partie
             </button>
           )}
-          {partie && (
-            <button className={classeOnglet("manip", page)} onClick={() => setPage("manip")}>
-              Manip
-            </button>
-          )}
           {/* Le mode d'emploi de l'oracle, puis les règles : consultables à tout moment, même en partie. */}
           <button className={classeOnglet("oracle", page)} onClick={() => setPage("oracle")}>
             Oracle
@@ -288,7 +283,7 @@ export function App() {
         {jeuMonte && partie && (
           // "contents" : la boîte n'existe pas pour la mise en page ; "none" : tout est caché mais garde son état.
           <div style={{ display: page === "partie" ? "contents" : "none" }}>
-            <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheAuClic={donnees.ficheAuClic} quitter={quitter} finTest={finTest}
+            <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheJoueur={donnees.ficheJoueur} quitter={quitter} finTest={finTest}
               historique={historique.current} remplacer={setPartie}
               manipuler={id => { setJoueurManip(id); setPage("manip"); }} />
           </div>
@@ -296,6 +291,7 @@ export function App() {
 
         {page === "manip" && partie && (
           <Manipulation partie={partie} idChoisi={joueurManip} choisir={setJoueurManip} corriger={corriger}
+            retour={() => setPage("partie")}
             derniereAction={historique.current[historique.current.length - 1]?.annonce}
             annuler={() => {
               const precedente = historique.current.pop();

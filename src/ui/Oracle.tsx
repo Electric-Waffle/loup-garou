@@ -210,15 +210,15 @@ export function Oracle() {
         <div className="regles">
           <ul>
             <li><strong>La table</strong> montre le prénom, la carte et les tags de chacun (en icônes ; « +2 » s'il y en a trop). Les morts sont grisés.</li>
-            <li><strong>Appui long</strong> sur un siège, ou clic droit : la fiche du joueur, avec sa carte et ses tags en toutes lettres.</li>
-            <li>Avec le réglage <em>Fiche de la carte au clic</em>, un simple toucher ouvre la fiche, quand il n'y a personne à désigner.</li>
+            <li><strong>Appui long</strong> sur un siège, ou clic droit : la fiche du joueur, avec sa carte et ce qu'elle fait.</li>
+            <li>Le réglage <em>Fiche du joueur et manipulation</em> (Options), décoché, retire la fiche et la page Manip : rien ne s'ouvre à l'appui long.</li>
             <li><strong>▼ Réduire</strong> replie le panneau pour voir toute la table ; il se rouvre de lui-même à l'étape suivante.</li>
             <li><strong>📜 Journal</strong> : tout ce qui s'est passé depuis le début, secrets compris.</li>
             <li><strong>↶ Annuler</strong> revient à l'étape d'avant, jusqu'à 40 fois. Le panneau dit où vous êtes revenu.</li>
             <li>
-              <strong>Les corrections</strong>, dans la fiche d'un joueur, rattrapent ce que la règle n'a pas prévu : un joueur
-              qui quitte la table (« Retirer de la partie »), un oubli (« Ramener en jeu »), un maire à nommer sans élection.
-              Elles n'ont aucun effet en chaîne (pas de chagrin d'amoureux, pas de tir du Chasseur) et s'annulent comme le reste.
+              <strong>Les corrections</strong> : le bouton « Manipuler » de la fiche ouvre une page sur ce joueur. Vous y
+              donnez ou retirez ses tags, changez sa carte, le nommez maire, le sortez de la partie, le tuez ou le
+              ramenez. « ↶ Annuler » défait chaque geste.
             </li>
           </ul>
         </div>

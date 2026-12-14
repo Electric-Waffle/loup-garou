@@ -261,11 +261,14 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
         </Reglage>
 
         {/* En partie, quand il n'y a personne à désigner, un clic sur un joueur ouvre la fiche de sa carte. */}
-        <Reglage titre="Fiche de la carte au clic sur un joueur">
+        <Reglage
+          titre="Fiche du joueur et manipulation"
+          aide="En partie, un appui long (ou un clic droit) sur un joueur ouvre sa carte, avec le bouton « Manipuler ». Décoché : ni la fiche ni la page Manip ne sont accessibles."
+        >
           <input
             type="checkbox"
-            checked={donnees.ficheAuClic}
-            onChange={evenement => modifier({ ...donnees, ficheAuClic: evenement.target.checked })}
+            checked={donnees.ficheJoueur}
+            onChange={evenement => modifier({ ...donnees, ficheJoueur: evenement.target.checked })}
           />
         </Reglage>
       </section>
