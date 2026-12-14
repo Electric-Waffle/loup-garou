@@ -59,6 +59,7 @@ export interface Donnees {
   hybrides: ModeHybrides;                 // comment les hybrides passés chez les loups vivent avec la meute
   choixHybride: boolean;                  // les cartes hybrides choisissent leur camp (sinon elles restent du village)
   priseDOtage: boolean;                   // le Conquistador voté peut prendre le maire en otage
+  evenementsDesactives: string[];         // événements retirés du tirage pour la soirée (alias)
   verrou: boolean;                        // rôles verrouillés : ni la distribution ni les joueurs assis ne changent
   ficheJoueur: boolean;                   // en partie, l'appui long sur un joueur ouvre sa fiche (et, par elle, la page Manip)
 }
@@ -151,6 +152,7 @@ function parDefaut(): Donnees {
     hybrides: MODE_HYBRIDES_PAR_DEFAUT,
     choixHybride: true,
     priseDOtage: true,
+    evenementsDesactives: [],
     // Le Pyramide de Chichén Itzá : aucun effet. Des réglages enregistrés avant les reliques n'ont pas ce champ :
     // charger() le complète avec cette valeur.
     // Désactivée par défaut : sans elle, un clic hors des cibles ne fait rien, comme avant.
@@ -362,4 +364,126 @@ export function respecterLeVerrou(avant: Donnees, apres: Donnees): Donnees {
     distribution: avant.distribution,
     nbLoups: avant.nbLoups
   };
+}
+
+/* -------------------------------------------------------------------------------------
+ *  La partie en cours
+ * ------------------------------------------------------------------------------------- */
+
+/**
+ * Une entrée à part des réglages : la partie, en cours ou terminée, pour la reprendre si la page se recharge (téléphone
+ * mis en veille, onglet fermé par le navigateur…).
+ * POURQUOI à part : les réglages durent d'une soirée à l'autre ; la partie, elle, est effacée par « Nouvelle partie ».
+ * Et une partie abîmée (version du code plus ancienne) ne doit pas emporter les réglages avec elle.
+ */
+const CLE_PARTIE = "loup-garou:partie:v1";
+
+/** Enregistre la partie (sa forme simple, Partie.sauvegarde()), ou l'efface avec null. */
+export function ecrirePartie(sauvegarde: Record<string, unknown> | null): void {
+  try {
+    if (sauvegarde) localStorage.setItem(CLE_PARTIE, JSON.stringify(sauvegarde));
+    else localStorage.removeItem(CLE_PARTIE);
+  } catch {
+    // Stockage plein ou bloqué : la partie continue en mémoire, seule la reprise sera impossible.
+  }
+}
+
+const CLE_MINUTEUR = "loup-garou:minuteur:v1";
+
+/**
+ * Où en est le minuteur en cours (débat, ou carte de nuit comme la Réunion des amoureux) : de quoi le reprendre,
+ * avec le compte de la braise, après un rechargement. Un seul minuteur tourne à la fois : une seule clé suffit.
+ * @property tour, debut le moment concerné : le tour et l'index du journal où la phase a commencé (Partie.debutPhase).
+ *           Un autre débat (le lendemain, une plaidoirie) n'a pas le même début : son minuteur repart à neuf.
+ * @property carte    la nuit, la carte dont c'est le minuteur ; absente pour le débat
+ * @property ecoule   secondes réellement écoulées, hors pauses (la braise compte en ces secondes)
+ * @property restantes secondes affichées par le minuteur (« +1 min » compris)
+ */
+export interface MinuteurEnregistre { tour: number; debut: number; carte?: string; ecoule: number; restantes: number }
+
+/**
+ * Enregistre l'état du minuteur, ou l'efface avec null.
+ * POURQUOI une clé à part, et pas un champ de la Partie : le minuteur avance chaque seconde. Réécrire toute la
+ * partie (et redessiner App) à chaque seconde coûterait pour rien ; ici, quelques octets.
+ */
+export function ecrireMinuteur(minuteur: MinuteurEnregistre | null): void {
+  try {
+    if (minuteur) localStorage.setItem(CLE_MINUTEUR, JSON.stringify(minuteur));
+    else localStorage.removeItem(CLE_MINUTEUR);
+  } catch {
+    // Stockage plein ou bloqué : après un rechargement, le minuteur repartira de sa durée complète.
+  }
+}
+
+/** L'état enregistré de CE minuteur (même tour, même début, même carte), ou undefined : il repart à neuf. */
+export function lireMinuteur(tour: number, debut: number, carte?: string): MinuteurEnregistre | undefined {
+  try {
+    const minuteur = JSON.parse(localStorage.getItem(CLE_MINUTEUR) ?? "null") as MinuteurEnregistre | null;
+    const memeMoment = minuteur && minuteur.tour === tour && minuteur.debut === debut && minuteur.carte === carte;
+    return memeMoment ? minuteur : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** La partie enregistrée, en forme simple, ou null. Partie.restaurer() la remet en état. */
+export function lirePartie(): Record<string, unknown> | null {
+  try {
+    const texte = localStorage.getItem(CLE_PARTIE);
+    return texte ? JSON.parse(texte) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * La pile « Annuler » de la partie en cours, pour qu'un rechargement ne l'efface pas.
+ * POURQUOI une troisième entrée, et pas dans celle de la partie : la pile pèse jusqu'à 40 fois la partie. Si
+ * elle ne tient pas dans le stockage, c'est elle qu'on raccourcit ; la partie, elle, est déjà enregistrée.
+ */
+const CLE_ANNULER = "loup-garou:annuler:v1";
+
+/** Une marche de la pile, prête à enregistrer : la phrase d'annonce et la partie en JSON (déjà converti). */
+export interface MarcheEnregistree {
+  annonce: string;
+  texte: string; // JSON.stringify(partie.sauvegarde())
+}
+
+/**
+ * Enregistre la pile, de la plus ancienne marche à la plus récente.
+ * ATTENTION : le stockage du navigateur est limité (environ 5 Mo pour tout le site, images comprises). Trop
+ * lourde, la pile perd sa moitié la plus ANCIENNE et l'on réessaie : les dernières étapes sont celles qu'on annule.
+ * POURQUOI assembler le JSON à la main : chaque marche est déjà du texte (App le garde en cache, voir App.tsx).
+ * Le re-parser pour le re-sérialiser dans un grand JSON.stringify coûterait autant que tout reconvertir.
+ */
+export function ecrireAnnulations(marches: MarcheEnregistree[]): void {
+  let gardees = marches;
+  while (true) {
+    try {
+      if (gardees.length === 0) {
+        localStorage.removeItem(CLE_ANNULER);
+        return;
+      }
+      const texte = "[" + gardees.map(m => `{"annonce":${JSON.stringify(m.annonce)},"partie":${m.texte}}`).join(",") + "]";
+      localStorage.setItem(CLE_ANNULER, texte);
+      return;
+    } catch {
+      // Plein : on retire la moitié la plus ancienne. Avec une seule marche qui ne tient pas, on renonce (0).
+      gardees = gardees.slice(Math.ceil(gardees.length / 2));
+      if (gardees.length === 0) {
+        try { localStorage.removeItem(CLE_ANNULER); } catch { /* stockage bloqué : rien à faire */ }
+        return;
+      }
+    }
+  }
+}
+
+/** La pile enregistrée, chaque partie en forme simple, ou [] (rien, ou illisible). */
+export function lireAnnulations(): { annonce: string; partie: Record<string, unknown> }[] {
+  try {
+    const texte = localStorage.getItem(CLE_ANNULER);
+    return texte ? JSON.parse(texte) : [];
+  } catch {
+    return [];
+  }
 }

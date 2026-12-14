@@ -23,7 +23,7 @@
  * ===================================================================================== */
 
 import { useState } from "react";
-import { distribuer } from "../moteur/distribution";
+import { distribuer, hybridesQuiPeuventBasculer, partieJoueeDAvance } from "../moteur/distribution";
 import { RELIQUES } from "../moteur/reliques";
 import { ROLES } from "../moteur/roles";
 import { LIBELLES_CAMPS } from "./libelles";
@@ -95,6 +95,17 @@ export function Preparation({
   // ATTENTION : une carte donnée à la main (appui long) peut retirer le loup imposé : on le revérifie ici.
   const manquants = loupsManquants(donnees);
   const distributionValide = auMoinsUnJoueur && chacunASaCarte && manquants.length === 0;
+
+  // Trop de loups pour la table ? Une fois les cartes distribuées, on compte les vraies cartes du camp des loups
+  // (des cartes choisies à la main peuvent s'écarter du nombre demandé) ; avant, le nombre demandé.
+  const loupsReels = table.filter(idJoueur => ROLES[donnees.distribution[idJoueur]]?.camp === "loups").length;
+  // Les hybrides ne sont connus qu'une fois les cartes distribuées ; leur titre est celui choisi dans Options.
+  const cartesAssises = chacunASaCarte ? table.map(idJoueur => donnees.distribution[idJoueur]) : [];
+  const hybrides = hybridesQuiPeuventBasculer(cartesAssises, donnees.choixHybride)
+    .map(alias => (donnees.cartes[alias]?.titre || ROLES[alias].titre));
+  const alerteLoups = table.length >= 3
+    ? partieJoueeDAvance(table.length, chacunASaCarte ? loupsReels : donnees.nbLoups, hybrides)
+    : undefined;
 
   /* -----------------------------------------------------------------------------------
    *  Titre et image d'une carte, en tenant compte des réglages
@@ -306,7 +317,8 @@ export function Preparation({
             POURQUOI ensemble : le nombre de loups vide la distribution (changerNbLoups) ; l'oracle voit la
             cause et l'effet au même endroit. La table, au-dessus, montre déjà qui a quelle carte. */}
         <h2>Les cartes</h2>
-        <Reglage titre="Loups">
+        {/* Un avertissement, pas une interdiction : voir partieJoueeDAvance (distribution.ts). */}
+        <Reglage titre="Loups" aide={alerteLoups && `⚠️ ${alerteLoups}`}>
           <input
             className="champ champ-court"
             type="number"

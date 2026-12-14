@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aube } from "./aube";
-import { composer } from "./distribution";
+import { composer, hybridesQuiPeuventBasculer, partieJoueeDAvance } from "./distribution";
 import { EVENEMENTS } from "./evenements";
 import * as manipulation from "./manipulation";
 import { Partie } from "./partie";
@@ -3148,4 +3148,397 @@ test("Prise d'otage désactivée : le Conquistador voté meurt comme un autre", 
   const sans = tableDeManip(roles, { priseDOtage: false });
   donnerTag(sans, sans.joueur("j1"), "mort", { cause: "vote" });
   assert.equal(sans.joueur("j1").vivant, false);
+});
+
+/* ---------- Outils du meneur : braise, cascade, places, arrivée, événements, égalité, sauvegarde ---------- */
+
+const tableOutils = (roles: string[], options = {}) =>
+  new Partie(roles.map((role, i) => ({ id: `j${i}`, nom: `J${i}`, image: `img${i}`, role })), { aleatoire: () => 0, ...options });
+
+/** Le débat d'une braise : j0 la tient. */
+function debatDeBraise(): Partie {
+  const p = tableOutils(["loup", "villageois", "villageois", "villageois", "villageois"]);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j2");
+  p.ouvrirEvenement("patate-chaude"); p.appliquerEvenement(); p.ouvrirDebat();
+  return p;
+}
+
+test("Manip et braise : donner la braise à la main déplace la VRAIE braise, sans compter de passage", () => {
+  const p = debatDeBraise();
+  manipulation.ajouterTag(p, "j3", "braise");
+  assert.equal(p.braise()!.detenteur!.id, "j3");
+  assert.equal(p.aTag(p.joueur("j0"), "braise"), false);
+  assert.ok(p.aTag(p.joueur("j3"), "braise"));
+  p.exploserLaBraise(180);
+  assert.equal(p.joueur("j3").vivant, false, "c'est le bon porteur qui meurt");
+  assert.equal(p.joueur("j0").vivant, true);
+});
+
+test("Manip et braise : on ne retire pas la braise à son porteur, même avec « Tout retirer »", () => {
+  const p = debatDeBraise();
+  assert.throws(() => manipulation.retirerTag(p, "j0", "braise"), /donnez-la/);
+  manipulation.retirerTousLesTags(p, "j0");
+  assert.ok(p.aTag(p.joueur("j0"), "braise"));
+  const sans = tableOutils(["loup", "villageois", "villageois"]);
+  assert.throws(() => manipulation.ajouterTag(sans, "j1", "braise"), /Aucune braise/);
+});
+
+test("Ramener en cascade : l'amoureux mort de chagrin revient avec lui", () => {
+  const p = tableOutils(["loup", "villageois", "villageois", "villageois", "villageois"]);
+  manipulation.ajouterTag(p, "j1", "amoureux", "j2");
+  manipulation.tuer(p, "j1");
+  assert.deepEqual(manipulation.mortsLiees(p, "j1").map(j => j.id), ["j2"]);
+  manipulation.ramener(p, "j1");
+  assert.equal(p.joueur("j1").vivant, true);
+  assert.equal(p.joueur("j2").vivant, true);
+  assert.equal(p.aTag(p.joueur("j2"), "mort"), false);
+});
+
+test("Ramener en cascade : la victime du tir du Chasseur revient avec lui, et l'amoureux de cette victime aussi", () => {
+  const p = tableOutils(["loup", "chasseur", "villageois", "villageois", "villageois"]);
+  manipulation.ajouterTag(p, "j3", "amoureux", "j4");
+  manipulation.tuer(p, "j1");
+  assert.equal(p.decisionCourante()?.alias, "chasseur");
+  p.jouer({ id: "tirer", cibles: ["j3"] });
+  assert.equal(p.joueur("j4").vivant, false, "j4 meurt de chagrin");
+  assert.deepEqual(manipulation.mortsLiees(p, "j1").map(j => j.id).sort(), ["j3", "j4"]);
+  manipulation.ramener(p, "j1");
+  assert.deepEqual(p.joueurs.filter(j => !j.vivant).map(j => j.id), []);
+});
+
+test("Ramener : un joueur mort d'autre chose n'est pas ramené avec lui", () => {
+  const p = tableOutils(["loup", "villageois", "villageois", "villageois"]);
+  manipulation.tuer(p, "j1");
+  manipulation.tuer(p, "j2");
+  assert.deepEqual(manipulation.mortsLiees(p, "j1"), []);
+});
+
+test("Changer de place : deux joueurs échangent leur siège, et les voisins suivent", () => {
+  const p = tableOutils(["loup", "villageois", "villageois", "villageois", "villageois"]);
+  manipulation.echangerPlaces(p, "j1", "j3");
+  assert.deepEqual(p.joueurs.map(j => j.id), ["j0", "j3", "j2", "j1", "j4"]);
+  assert.deepEqual(p.voisinsVivants(p.joueur("j0")).map(j => j.id), ["j4", "j3"]);
+  assert.throws(() => manipulation.echangerPlaces(p, "j1", "j1"));
+});
+
+test("Arrivée en cours de partie : il s'assoit en dernier, vivant, avec ce que sa carte possède au départ", () => {
+  const p = tableOutils(["loup", "villageois", "villageois"]);
+  p.ajouterJoueur({ id: "nouveau", nom: "Zoé", image: "", role: "marchand" });
+  const zoe = p.joueur("nouveau");
+  assert.equal(p.joueurs[p.joueurs.length - 1].id, "nouveau");
+  assert.equal(zoe.vivant, true);
+  assert.ok(p.aTag(zoe, "or"));
+  assert.throws(() => p.ajouterJoueur({ id: "nouveau", nom: "Zoé", image: "", role: "villageois" }), /déjà/);
+});
+
+test("Événements désactivés : jamais tirés ni proposés ; le Soleil reste", () => {
+  const p = tableOutils(["loup", "villageois", "villageois"], { evenementsDesactives: ["pantomime", "jeux-de-la-mort", "soleil"] });
+  const possibles = p.evenementsPossibles().map(e => e.alias);
+  assert.equal(possibles.includes("pantomime"), false);
+  assert.equal(possibles.includes("jeux-de-la-mort"), false);
+  assert.ok(possibles.includes("soleil"));
+});
+
+test("Égalité au vote : le rappel dit que le maire décide", () => {
+  const p = tableOutils(["loup", "villageois", "villageois", "villageois"]);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j2");
+  p.ouvrirEvenement("soleil"); p.appliquerEvenement(); p.ouvrirDebat(); p.ouvrirVote();
+  assert.ok(p.rappelsDuVote().some(r => r.includes("égalité") && r.includes("J2")));
+});
+
+test("Sauvegarde : la partie passe par du texte (JSON) et revient identique, images remises", () => {
+  const p = tableOutils(["loup", "sorciere", "villageois", "villageois"], { relique: "fontaine-de-fee", evenementsDesactives: ["pantomime"] });
+  p.jouer({ id: "devorer", cibles: ["j2"] });
+  const texte = JSON.stringify(p.sauvegarde());
+  assert.equal(texte.includes("img1"), false, "les images ne sont pas dans la sauvegarde");
+  const q = Partie.restaurer(JSON.parse(texte), { joueurs: { j0: "img0", j1: "img1", j2: "img2", j3: "img3" }, apparence: {} });
+  assert.equal(q.joueur("j1").image, "img1");
+  assert.equal(q.relique.alias, "fontaine-de-fee");
+  assert.deepEqual(q.evenementsDesactives, ["pantomime"]);
+  assert.equal(q.decisionCourante()?.alias, p.decisionCourante()?.alias, "la nuit reprend à la même carte");
+  assert.ok(q.aTag(q.joueur("j2"), "mordu"));
+  // Et elle continue de jouer : la suite de la nuit, l'aube, la victime.
+  while (q.decisionCourante()) q.passer();
+  q.leverLeJour();
+  assert.equal(q.joueur("j2").vivant, false);
+});
+
+test("Sauvegarde : un événement en cours est retrouvé par son alias", () => {
+  const p = debatDeBraise();
+  const q = Partie.restaurer(JSON.parse(JSON.stringify(p.sauvegarde())), { joueurs: {}, apparence: {} });
+  assert.equal(q.evenement?.alias, "patate-chaude");
+  assert.equal(q.braise()!.detenteur!.id, "j0");
+});
+
+/* ---------- Troisième série de simulations : les suites ---------- */
+
+const OPTIONS_PAR_DEFAUT = {
+  cartesFantomes: false, totem: false, hybrides: "eveilles" as const, choixHybride: true, priseDOtage: true, evenementsDesactives: []
+};
+
+test("Manip : le porteur de la braise sort du jeu, elle revient à l'oracle, qui la donne au maire", () => {
+  const p = debatAvecEvenement("patate-chaude"); // porteur j0, maire j1
+  manipulation.sortirDuJeu(p, "j0");
+  assert.equal(p.braise()!.chezLOracle, true);
+  assert.equal(p.aTag(p.joueur("j0"), "braise"), false);
+  p.passerLaBraise(undefined, 10);
+  assert.equal(p.braise()!.detenteur!.id, "j1", "l'oracle ne choisit pas : le maire");
+});
+
+test("Manip : tuer l'amoureux du porteur de la braise la rend aussi à l'oracle (chagrin)", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  lierAmoureux(p, "j0", "j3");
+  manipulation.tuer(p, "j3");
+  assert.equal(p.joueur("j0").vivant, false);
+  assert.equal(p.braise()!.chezLOracle, true);
+});
+
+test("Manip : le dernier loup sort en plein débat, la partie se termine tout de suite", () => {
+  const p = debatAvecEvenement("soleil");
+  manipulation.sortirDuJeu(p, "j0");
+  assert.equal(p.verifierApresCorrection(), true);
+  assert.equal(p.phase, "fin");
+  assert.equal(p.vainqueur, "Le village");
+});
+
+test("Manip : en pleine nuit, la victoire vide la file ; une décision urgente la fait attendre", () => {
+  const p = partieAvec(["loup", "villageois", "villageois", "voyante", "villageois"]);
+  manipulation.sortirDuJeu(p, "j0");
+  assert.equal(p.verifierApresCorrection(), true);
+  assert.deepEqual(p.file, []);
+  assert.equal(p.decisionCourante(), undefined);
+
+  const q = partieAvec(SIMPLE, { totem: true }); // le don du totem attend
+  manipulation.sortirDuJeu(q, "j0");
+  assert.equal(q.verifierApresCorrection(), false);
+  assert.notEqual(q.phase, "fin");
+  // Une correction sans vainqueur ne change rien.
+  assert.equal(debatAvecEvenement("soleil").verifierApresCorrection(), false);
+});
+
+test("Options en cours de partie : la prise d'otage décochée au jour 1 vaut pour ce vote", () => {
+  const p = voteDuPremierJour(TABLE_CONQUISTADOR, "j2");
+  assert.equal(p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, priseDOtage: false }), true);
+  assert.ok(p.journal.at(-1)!.texte!.includes("options"));
+  p.voter("j1");
+  assert.equal(p.joueur("j1").vivant, false, "il meurt comme un autre");
+  assert.equal(p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, priseDOtage: false }), false, "rien de changé, rien au journal");
+});
+
+test("Options en cours de partie : décoché, le totem n'est plus proposé avant le vote", () => {
+  const p = partieAvec(SIMPLE, { totem: true });
+  p.jouer({ id: "donner", cibles: ["j2"] });
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, totem: false });
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j1");
+  p.ouvrirEvenement("soleil"); p.appliquerEvenement(); p.ouvrirDebat(); p.ouvrirVote();
+  assert.equal(p.decisionCourante(), undefined, "pas de question du totem");
+  assert.equal(p.aTag(p.joueur("j2"), "totem"), false, "décoché, le détenteur le rend (sixième série, partie 63)");
+});
+
+test("Options en cours de partie : un événement décoché n'est plus tiré", () => {
+  const p = jourAvecMaire();
+  const tous = p.evenementsPossibles().map(e => e.alias).filter(a => a !== "soleil");
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, evenementsDesactives: tous });
+  assert.deepEqual(p.evenementsPossibles().map(e => e.alias), ["soleil"]);
+});
+
+test("Rapport de l'aube : un joueur ramené par l'oracle n'est plus annoncé mort", () => {
+  const p = partieAvec(["loup", "villageois", "villageois", "villageois", "villageois"]);
+  p.jouer({ id: "devorer", cibles: ["j2"] });
+  p.leverLeJour();
+  assert.deepEqual(p.morts().map(m => m.joueur.id), ["j2"]);
+  manipulation.ramener(p, "j2");
+  assert.deepEqual(p.morts(), []);
+  manipulation.tuer(p, "j2");
+  assert.deepEqual(p.morts().map(m => [m.joueur.id, m.cause]), [["j2", "oracle"]], "une seule fois, avec la dernière cause");
+});
+
+/* ---------- Quatrième série de simulations : les suites ---------- */
+
+test("Préparer : trop de loups pour la table, l'oracle est prévenu", () => {
+  assert.match(partieJoueeDAvance(4, 2)!, /première aube/);
+  assert.match(partieJoueeDAvance(5, 2)!, /première victime/);
+  assert.match(partieJoueeDAvance(7, 3)!, /première victime/);
+  assert.equal(partieJoueeDAvance(6, 2), undefined);
+  assert.equal(partieJoueeDAvance(8, 2), undefined);
+});
+
+test("Options : le journal nomme ce qui change ; un réalignement (Annuler) n'écrit rien", () => {
+  const p = partieAvec(SIMPLE);
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, priseDOtage: false, evenementsDesactives: ["sauf-conduit"] });
+  const ligne = p.journal.at(-1)!.texte!;
+  assert.ok(ligne.includes("prise d'otage : non"), ligne);
+  assert.ok(ligne.includes("événements retirés : Asile du temple"), ligne);
+  const copie = partieAvec(SIMPLE);
+  const n = copie.journal.length;
+  assert.equal(copie.reglerOptions({ ...OPTIONS_PAR_DEFAUT, priseDOtage: false }, false), true);
+  assert.equal(copie.journal.length, n, "aucune ligne");
+  assert.equal(copie.priseDOtage, false);
+});
+
+test("Options : choix de camp décoché pendant la question de la Fée, nuit 1 : elle n'est plus appelée", () => {
+  const p = partieAvec(["loup", "fee", "villageois", "villageois", "villageois"]);
+  jouerJusqua(p, "fee");
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, choixHybride: false });
+  assert.notEqual(p.decisionCourante()?.alias, "fee");
+  assert.ok(!p.file.includes("fee"));
+});
+
+test("Options : passer les hybrides en « Éveillés » fait perdre une meute sans vrai loup", () => {
+  const p = partieAvec(["loup", "fee", "villageois", "villageois", "villageois", "villageois"], { hybrides: "freres" });
+  jouerJusqua(p, "fee");
+  p.jouer({ id: "devenir", cibles: [] });
+  manipulation.tuer(p, "j0");
+  assert.equal(p.verifierApresCorrection(), false, "en frères de meute, la Fée chasse encore");
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, hybrides: "eveilles" });
+  assert.equal(p.verifierApresCorrection(), true);
+  assert.match(p.vainqueur!, /village/);
+});
+
+/** Nuit 1 avec totem donné à `detenteur`, puis le jour jusqu'à la nuit 2 (sans vote). */
+function totemJusquALaNuitDeux(detenteur: string, avantLaNuit?: (p: Partie) => void): Partie {
+  const p = partieAvec(SIMPLE, { totem: true });
+  p.jouer({ id: "donner", cibles: [detenteur] });
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j1");
+  p.ouvrirEvenement("soleil"); p.appliquerEvenement(); p.ouvrirDebat(); p.ouvrirVote();
+  avantLaNuit?.(p);
+  while (p.decisionCourante()) p.passer();
+  p.voter(null);
+  p.nuitSuivante();
+  return p;
+}
+
+test("Totem : son détenteur part sans l'utiliser, l'oracle le redonne à la nuit suivante", () => {
+  const p = totemJusquALaNuitDeux("j2", q => manipulation.sortirDuJeu(q, "j2"));
+  assert.equal(p.decisionCourante()?.alias, "totem-don");
+  assert.match(p.decisionCourante()!.decision.message ?? "", /entre les mains de l'oracle/);
+  assert.equal(p.aTag(p.joueur("j2"), "totem"), false, "l'absent ne le garde pas");
+  p.jouer({ id: "donner", cibles: ["j3"] });
+  assert.ok(p.aTag(p.joueur("j3"), "totem"));
+});
+
+test("Totem : utilisé, il est détruit et jamais redonné ; gardé, il n'est pas redonné", () => {
+  const p = totemJusquALaNuitDeux("j2", q => q.jouer({ id: "utiliser", cibles: [] }));
+  assert.notEqual(p.decisionCourante()?.alias, "totem-don");
+  const q = totemJusquALaNuitDeux("j2");
+  assert.notEqual(q.decisionCourante()?.alias, "totem-don", "j2 l'a toujours");
+});
+
+test("Totem : coché en cours de partie, il est donné à la nuit suivante", () => {
+  const p = partieAvec(SIMPLE);
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, totem: true });
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j1");
+  p.ouvrirEvenement("soleil"); p.appliquerEvenement(); p.ouvrirDebat(); p.ouvrirVote();
+  p.voter(null);
+  p.nuitSuivante();
+  assert.equal(p.decisionCourante()?.alias, "totem-don");
+});
+
+/* ---------- Cinquième série de simulations : les suites ---------- */
+
+test("Préparer : 6 joueurs, 2 loups et une Fée, l'avertissement le dit au conditionnel", () => {
+  const hybrides = hybridesQuiPeuventBasculer(["loup", "loup", "fee", "villageois", "villageois", "villageois"], true);
+  assert.deepEqual(hybrides, ["fee"]);
+  assert.equal(partieJoueeDAvance(6, 2), undefined);
+  assert.equal(partieJoueeDAvance(6, 2, ["Fée"]), "Si Fée rejoint les loups, ils gagnent à la première aube, sans même tuer.");
+  assert.match(partieJoueeDAvance(9, 2, ["Fée", "Rat"])!, /^Si Fée et Rat rejoignent les loups, ils gagnent dès leur première victime/);
+  assert.equal(partieJoueeDAvance(10, 2, ["Fée"]), undefined, "la table tient même si la Fée bascule");
+  assert.deepEqual(hybridesQuiPeuventBasculer(["fee", "rat", "pretre"], false), [], "sans le choix de camp, personne ne bascule");
+  assert.match(partieJoueeDAvance(4, 2, ["Fée"])!, /^Avec 4 joueurs/, "le certain passe avant le possible");
+});
+
+test("Options : les noms changés s'appliquent à la partie en cours, sans ligne au journal", () => {
+  const p = partieAvec(SIMPLE);
+  const n = p.journal.length;
+  assert.equal(p.reglerAffichage({ j1: "Jules", inconnu: "X" }, APPARENCE_VIDE), true);
+  assert.equal(p.joueur("j1").nom, "Jules");
+  assert.equal(p.journal.length, n);
+  assert.equal(p.reglerAffichage({ j1: "Jules" }, APPARENCE_VIDE), false, "rien de neuf");
+});
+
+const APPARENCE_VIDE = {};
+
+test("Options : une carte renommée l'est tout de suite dans la partie en cours", () => {
+  const p = partieAvec(["loup", "voyante", "villageois", "villageois", "villageois"]);
+  assert.equal(p.reglerAffichage({}, { voyante: { titre: "Chamane" } }), true);
+  assert.equal(p.titre("voyante"), "Chamane");
+});
+
+/* ---------- Sixième série de simulations : les suites ---------- */
+
+test("Braise sacrée : annuler une explosion la relance, sans qu'elle réexplose aussitôt", () => {
+  const p = debatAvecEvenement("patate-chaude");
+  let ecoule = 0;
+  while (!p.braiseDoitExploser(ecoule)) ecoule++;
+  const avant = p.copie();
+  p.exploserLaBraise(ecoule);
+  assert.notEqual(p.phase, "debat");
+  assert.ok(p.braiseAExploseDepuis(avant.journal.length));
+  avant.relancerLaBraise(ecoule);
+  assert.equal(avant.braiseDoitExploser(ecoule), false, "le temps d'explosion est repoussé");
+  assert.ok(avant.braiseDoitExploser(ecoule + 180), "au plus 3 minutes plus tard");
+  assert.equal(avant.braise()!.depuis, ecoule, "le porteur la garde, son attente repart");
+  assert.match(avant.journal.at(-1)!.texte!, /annule l'explosion/);
+  assert.equal(avant.braiseAExploseDepuis(0), false);
+});
+
+test("Options : décocher le totem le retire à son détenteur, et la question du totem disparaît", () => {
+  const p = partieAvec(SIMPLE, { totem: true });
+  p.jouer({ id: "donner", cibles: ["j2"] });
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, totem: false });
+  assert.equal(p.aTag(p.joueur("j2"), "totem"), false);
+  assert.match(p.journal.at(-1)!.texte!, /rend son totem/);
+  const q = partieAvec(SIMPLE, { totem: true });
+  assert.equal(q.decisionCourante()?.alias, "totem-don");
+  q.reglerOptions({ ...OPTIONS_PAR_DEFAUT, totem: false });
+  assert.notEqual(q.decisionCourante()?.alias, "totem-don", "plus de totem à donner");
+});
+
+test("Options : un événement retiré pendant qu'il est affiché est remplacé ; validé, il reste", () => {
+  const p = partieAvec(SIMPLE);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j1");
+  p.ouvrirEvenement("sauf-conduit");
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, evenementsDesactives: ["sauf-conduit"] });
+  assert.notEqual(p.evenement?.alias, "sauf-conduit");
+  assert.match(p.journal.at(-1)!.texte!, /nouveau tirage/);
+  const q = partieAvec(SIMPLE);
+  while (q.decisionCourante()) q.passer();
+  q.leverLeJour(); q.suiteDeLAube(); q.elire("j1");
+  q.ouvrirEvenement("soleil"); q.appliquerEvenement();
+  q.reglerOptions({ ...OPTIONS_PAR_DEFAUT, evenementsDesactives: ["sauf-conduit"] });
+  assert.equal(q.evenement?.alias, "soleil");
+});
+
+test("Options : cartes fantômes décochées en pleine nuit, celles qui restent ne sont plus appelées", () => {
+  const p = new Partie(SIMPLE.map((role, i) => ({ id: `j${i}`, nom: `J${i}`, image: "", role })),
+    { cartesFantomes: true, cartesActives: [...SIMPLE, "voyante", "sorciere"] });
+  p.reglerOptions({ ...OPTIONS_PAR_DEFAUT, cartesFantomes: false });
+  const appels: string[] = [];
+  while (p.decisionCourante()) { appels.push(p.decisionCourante()!.alias); p.passer(); }
+  assert.ok(!appels.includes("voyante") && !appels.includes("sorciere"), appels.join(","));
+});
+
+/* ---------- Septième série (simulation au hasard) : les suites ---------- */
+
+test("Manip : le maire tué puis remplacé, ramené, rend son écharpe ; seul, il la garde", () => {
+  const p = partieAvec(SIMPLE);
+  while (p.decisionCourante()) p.passer();
+  p.leverLeJour(); p.suiteDeLAube(); p.elire("j1");
+  manipulation.sortirDuJeu(p, "j1");
+  p.nommerMaire("j2");
+  manipulation.ramener(p, "j1");
+  assert.deepEqual(p.joueursAvecTag("maire").map(j => j.id), ["j2"]);
+  assert.match(p.journal.at(-1)!.texte!, /n'est plus maire/);
+  const q = partieAvec(SIMPLE);
+  while (q.decisionCourante()) q.passer();
+  q.leverLeJour(); q.suiteDeLAube(); q.elire("j1");
+  manipulation.sortirDuJeu(q, "j1");
+  manipulation.ramener(q, "j1");
+  assert.deepEqual(q.joueursAvecTag("maire").map(j => j.id), ["j1"], "pas d'autre maire : il le reste");
 });

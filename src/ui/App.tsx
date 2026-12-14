@@ -25,7 +25,7 @@
  *  niveaux, mais ici il n'y a qu'un niveau (App → page) : les props restent plus lisibles.
  * ===================================================================================== */
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Partie, type Apparence, type JoueurInitial } from "../moteur/partie";
 import { Explications } from "./Explications";
 import { Oracle } from "./Oracle";
@@ -35,7 +35,7 @@ import { FINS_CADRAN, type FinCadran } from "./Cadran";
 import { Options } from "./Options";
 import { PartieVue, type EtapeAnnulable } from "./PartieVue";
 import { Preparation } from "./Preparation";
-import { cartesActives, charger, respecterLeVerrou, sauver, type CarteReglage, type Donnees } from "./stockage";
+import { cartesActives, charger, ecrireAnnulations, ecrireMinuteur, ecrirePartie, lireAnnulations, lirePartie, respecterLeVerrou, sauver, type CarteReglage, type Donnees, type JoueurProfil } from "./stockage";
 
 /** Les onglets possibles. Une union de chaînes : TypeScript refuse toute autre valeur. */
 type Page = "options" | "preparation" | "partie" | "manip" | "oracle" | "explications";
@@ -107,18 +107,98 @@ function classeOnglet(pageDeLOnglet: Page, pageAffichee: Page): string {
  *  Le composant
  * ------------------------------------------------------------------------------------- */
 
+/**
+ * La partie enregistrée, remise en état, ou null. Les images (joueurs, cartes) viennent des réglages : la
+ * sauvegarde ne les contient pas (voir Partie.sauvegarde).
+ * POURQUOI le try : une sauvegarde d'une version plus ancienne du code peut ne plus correspondre. Mieux vaut ne
+ * rien reprendre que planter au démarrage.
+ */
+function reprendrePartie(donnees: Donnees): Partie | null {
+  const sauvegarde = lirePartie();
+  if (!sauvegarde) return null;
+  try {
+    return Partie.restaurer(sauvegarde, imagesDesReglages(donnees));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Les options de la page Options qui règlent le déroulé d'une partie : au lancement (new Partie), puis à chaque
+ * changement en cours de partie (Partie.reglerOptions). Une seule liste pour les deux chemins.
+ */
+function optionsDeLaPartie(donnees: Donnees) {
+  return {
+    cartesFantomes: donnees.cartesFantomes,
+    totem: donnees.totem,
+    hybrides: donnees.hybrides,
+    choixHybride: donnees.choixHybride,
+    priseDOtage: donnees.priseDOtage,
+    evenementsDesactives: donnees.evenementsDesactives
+  };
+}
+
+/** Ce que Partie.restaurer() remet dans une partie enregistrée : les images des joueurs et des cartes. */
+function imagesDesReglages(donnees: Donnees) {
+  const joueurs = Object.fromEntries(donnees.joueurs.map(joueur => [joueur.id, joueur.image]));
+  return { joueurs, apparence: construireApparence(donnees.cartes) };
+}
+
+/**
+ * La pile « Annuler » enregistrée, remise en état. Sans partie reprise, elle n'a pas de sens : vide.
+ * POURQUOI tout ou rien : une seule marche illisible ferait sauter Annuler au mauvais endroit. Mieux vaut une
+ * pile vide (comme avant la mise en cache) qu'une pile trouée.
+ */
+function reprendreAnnulations(donnees: Donnees, partie: Partie | null): EtapeAnnulable[] {
+  if (!partie) return [];
+  try {
+    const images = imagesDesReglages(donnees);
+    return lireAnnulations().map(marche => ({ annonce: marche.annonce, partie: Partie.restaurer(marche.partie, images) }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Le JSON d'une marche de la pile, calculé une seule fois.
+ * PATTERN : mémoïsation par objet, avec une WeakMap (clé = l'objet Partie, valeur = son texte).
+ * POURQUOI : la pile est réécrite après CHAQUE action ; reconvertir ses 40 parties à chaque fois coûterait
+ * 40 conversions par clic. Or une marche ne change jamais une fois empilée (c'est une copie figée) : son texte
+ * peut être gardé. Seule la nouvelle marche est convertie.
+ * CONCEPT : une WeakMap ne retient pas ses clés. Une marche sortie de la pile (annulée, ou poussée dehors par la
+ * 41e) n'est plus référencée ailleurs : le ramasse-miettes l'efface, et son texte avec. Une Map normale, elle,
+ * garderait toutes les parties de la soirée en mémoire.
+ * ATTENTION : la marche reprise par « Annuler » devient la partie en cours et sera modifiée ; son texte en cache
+ * est alors périmé. Sans danger : elle a quitté la pile, et la pile n'empile que des copies neuves.
+ */
+const textesDesMarches = new WeakMap<Partie, string>();
+function enTexte(partie: Partie): string {
+  let texte = textesDesMarches.get(partie);
+  if (texte === undefined) {
+    texte = JSON.stringify(partie.sauvegarde());
+    textesDesMarches.set(partie, texte);
+  }
+  return texte;
+}
+
 export function App() {
   // CONCEPT : initialisation paresseuse. On passe la FONCTION charger, sans parenthèses.
   // React ne l'appelle qu'au tout premier rendu. Avec useState(charger()), la lecture du
   // localStorage serait refaite à CHAQUE rendu (puis ignorée), pour rien.
   const [donnees, setDonnees] = useState<Donnees>(charger);
-  const [page, setPage] = useState<Page>("preparation");
-  const [partie, setPartie] = useState<Partie | null>(null);
+  // Une partie, en cours ou terminée, reprend après un rechargement de la page là où elle en était, et l'on y
+  // retourne (terminée : sur son écran de fin, jusqu'à « Nouvelle partie »).
+  const [partie, setPartie] = useState<Partie | null>(() => reprendrePartie(donnees));
+  const [page, setPage] = useState<Page>(partie ? "partie" : "preparation");
   // La pile des copies de la partie, pour « Annuler » (voir PartieVue, agir et annuler).
   // POURQUOI ici et pas dans PartieVue : PartieVue disparaît quand l'oracle va lire une règle dans
   // Explications. La pile doit survivre à ce détour, comme la partie elle-même.
   // POURQUOI une ref : la modifier ne doit pas redessiner ; le rendu suit déjà chaque action (rafraichir).
-  const historique = useRef<EtapeAnnulable[]>([]);
+  // Après un rechargement, la pile enregistrée revient avec la partie.
+  // CONCEPT : useRef(valeur) n'utilise sa valeur qu'au premier rendu, mais l'expression est CALCULÉE à chaque
+  // rendu. Passer par un useState paresseux fait la lecture (et les 40 restaurations) une seule fois.
+  const [pileReprise] = useState(() => reprendreAnnulations(donnees, partie));
+  const historique = useRef<EtapeAnnulable[]>(pileReprise);
   // Le joueur choisi sur la page Manip ("" = aucun). Ici, pour qu'une fiche en jeu puisse l'ouvrir directement.
   const [joueurManip, setJoueurManip] = useState("");
   // Cinématique à l'ouverture, sauf si le système demande de limiter les animations (accessibilité).
@@ -140,7 +220,22 @@ export function App() {
   // méthode de `partie` qui change quelque chose (PartieVue le fait dans sa fonction agir()).
   // Les alternatives (moteur immuable, useSyncExternalStore) sont comparées dans la note
   // design-patterns, partie 17.
-  const [, rafraichir] = useReducer((compteur: number) => compteur + 1, 0);
+  const [compteur, rafraichir] = useReducer((compteur: number) => compteur + 1, 0);
+
+  // Enregistre la partie après CHAQUE action (le compteur change à chaque rafraichir) et à chaque remplacement
+  // (Annuler, nouvelle partie). Seuls « Nouvelle partie » et « Arrêter la partie » l'effacent (partie = null).
+  // POURQUOI garder aussi la partie TERMINÉE (simulations, partie 31) : on débriefe longtemps, le téléphone se
+  // verrouille, la page se recharge. Sans elle, l'écran de fin, le récapitulatif et le journal disparaîtraient,
+  // et « Annuler » après la fin aussi (la pile est gardée avec elle).
+  // POURQUOI ici, et pas dans PartieVue.agir : la page Manip modifie aussi la partie ; App voit passer les deux.
+  // FLUX : la pile suit le même chemin. Empiler (agir, corriger) précède toujours rafraichir() ; dépiler (Annuler)
+  // précède toujours setPartie(). Quand l'effet passe, la pile est donc déjà à jour.
+  useEffect(() => {
+    ecrirePartie(partie ? partie.sauvegarde() : null);
+    // Plus de minuteur à reprendre une fois la partie finie : un « Annuler » d'après la fin repart sur un débat neuf.
+    if (!partie || partie.phase === "fin") ecrireMinuteur(null);
+    ecrireAnnulations(partie ? historique.current.map(marche => ({ annonce: marche.annonce, texte: enTexte(marche.partie) })) : []);
+  }, [partie, compteur]);
 
   // FLUX : chaque fois que `donnees` est remplacé par un nouvel objet (via setDonnees), React
   // redessine App, puis exécute cet effet, qui sauvegarde les réglages.
@@ -154,6 +249,34 @@ export function App() {
   useEffect(() => {
     sauver(donnees);
   }, [donnees]);
+
+  // Les options de la page Options valent aussi pour la partie EN COURS (sauf la relique, voir reglerOptions).
+  // FLUX : on les repasse à chaque changement des réglages, MAIS AUSSI à chaque changement d'objet partie. Une
+  // copie rendue par « Annuler », ou la partie reprise après un rechargement, a les options de son époque : sans
+  // `partie` dans les dépendances, elle les garderait.
+  // POURQUOI rafraichir() seulement si quelque chose a changé : rafraichir change le compteur, qui ne fait pas
+  // relancer CET effet (il n'en dépend pas). Mais un appel inutile réécrirait la sauvegarde pour rien.
+  // POURQUOI la ref `optionsAppliquees` : savoir QUI a déclenché l'effet. Les réglages ont changé → l'oracle vient
+  // de toucher une option : une ligne au journal, et la victoire est vérifiée (passer les hybrides en « Éveillés »
+  // peut faire perdre une meute sans vrai loup). Seule la partie a changé → simple réalignement, en silence.
+  // ATTENTION : vérifier la victoire sur un réalignement ferait boucler « Annuler » : l'étape rendue, réalignée,
+  // regagnerait aussitôt. Elle sera vérifiée à la transition suivante, comme d'habitude.
+  // CONCEPT : useMemo garde le même objet tant que donnees.cartes ne change pas. Partie.reglerAffichage compare
+  // l'apparence par référence : sans useMemo, chaque rendu en fabriquerait une nouvelle, « différente ».
+  const apparence = useMemo(() => construireApparence(donnees.cartes), [donnees.cartes]);
+  const optionsAppliquees = useRef(donnees);
+  useEffect(() => {
+    const parLOracle = optionsAppliquees.current !== donnees;
+    optionsAppliquees.current = donnees;
+    if (!partie || partie.phase === "fin") return;
+    const options = partie.reglerOptions(optionsDeLaPartie(donnees), parLOracle);
+    // Les noms et les titres de cartes suivent aussi, en silence (affichage seulement). Les photos des joueurs, non :
+    // elles ne servent pas pour l'instant (elles reviennent des réglages au rechargement, voir reprendrePartie).
+    const noms = Object.fromEntries(donnees.joueurs.map(joueur => [joueur.id, joueur.nom]));
+    const affichage = partie.reglerAffichage(noms, apparence);
+    if (options && parLOracle && partie.verifierApresCorrection()) setPage("partie");
+    if (options || affichage) rafraichir();
+  }, [partie, donnees, apparence]);
 
   /** Le seul chemin des pages pour changer les réglages : le verrou des rôles y est appliqué (stockage.ts). */
   function modifier(suivantes: Donnees) {
@@ -170,14 +293,31 @@ export function App() {
     action();
     historique.current.push(photo);
     if (historique.current.length > 40) historique.current.shift();
+    // Une correction peut faire gagner un camp (le dernier loup sort) : on le dit tout de suite, sur l'écran de
+    // fin. « Annuler » y reste possible, et revient avant la correction.
+    if (partie.verifierApresCorrection()) setPage("partie");
     rafraichir();
+  }
+
+  /**
+   * Un joueur arrive en cours de partie (page Options). Il entre en simple villageois, en dernière place ; la page
+   * Manip s'ouvre sur lui pour choisir sa carte et sa place.
+   */
+  function faireEntrer(profil: JoueurProfil) {
+    if (!partie) return;
+    try {
+      corriger(() => partie.ajouterJoueur({ id: profil.id, nom: profil.nom, image: profil.image, role: "villageois" }), `Arrivée de ${profil.nom} annulée`);
+      setJoueurManip(profil.id);
+      setPage("manip");
+    } catch (e) {
+      window.alert((e as Error).message);
+    }
   }
 
   /** Appelée par Preparation.tsx quand on clique sur "Lancer la partie". */
   function lancer() {
     // Une partie en cours serait perdue, sans retour possible (même « Annuler » repart de zéro) : on demande.
     if (partie && partie.phase !== "fin" && !window.confirm("Une partie est en cours. L'abandonner pour en lancer une nouvelle ?")) return;
-    const apparence = construireApparence(donnees.cartes);
     const joueurs = construireJoueursDeLaPartie(donnees);
 
     // Le moteur prend le relais : le constructeur prépare les joueurs et commence la nuit 1.
@@ -186,17 +326,23 @@ export function App() {
     const nouvellePartie = new Partie(joueurs, {
       apparence: apparence,
       cartesActives: cartesActives(donnees),
-      cartesFantomes: donnees.cartesFantomes,
-      totem: donnees.totem,
-      hybrides: donnees.hybrides,
-      choixHybride: donnees.choixHybride,
-      priseDOtage: donnees.priseDOtage,
+      ...optionsDeLaPartie(donnees),
       relique: donnees.relique
     });
 
     historique.current = [];
     setPartie(nouvellePartie);
     setPage("partie");
+  }
+
+  /**
+   * « Arrêter la partie » (page Options) : la partie en cours est oubliée, sans vainqueur, et l'on revient à Préparer.
+   * POURQUOI pas d'écran de fin : il annonce un vainqueur, qu'une partie arrêtée n'a pas. Et lancer une nouvelle
+   * partie fait déjà la même chose (après confirmation) : ce bouton sert à ranger, pas à rejouer.
+   */
+  function arreter() {
+    if (!window.confirm("Arrêter la partie en cours ? Elle sera effacée, sans retour possible.")) return;
+    quitter();
   }
 
   /** Appelée par PartieVue.tsx quand on clique sur "Nouvelle partie". */
@@ -217,8 +363,13 @@ export function App() {
   // l'écran (table en haut, panneau en bas, aucun défilement de la page). Les autres pages
   // défilent normalement. Voir « Téléphone » dans styles.css.
   const classeApp = page === "partie" ? "app app-partie" : "app";
-  // La page de jeu reste en place (cachée) pendant qu'on est sur Manip : la retirer remettrait à zéro le minuteur.
-  const jeuMonte = partie !== null && (page === "partie" || page === "manip");
+  // La page de jeu reste en place (cachée) sur TOUTES les autres pages tant qu'il y a une partie : la retirer
+  // remettrait à zéro le minuteur du débat, et avec lui le compte de la braise. On va souvent lire une règle
+  // (Explications) ou faire entrer un retardataire (Options) en plein débat.
+  // CONCEPT : un composant démonté perd son état (useState, useRef) ; un composant caché par le CSS le garde,
+  // et ses effets (l'intervalle du minuteur) continuent de tourner.
+  // ATTENTION : le prix, c'est que PartieVue se redessine aussi quand on est ailleurs. Négligeable ici.
+  const jeuMonte = partie !== null;
 
   return (
     <div className={classeApp}>
@@ -271,7 +422,7 @@ export function App() {
 
       <main>
         {page === "options" && (
-          <Options donnees={donnees} modifier={modifier} />
+          <Options donnees={donnees} modifier={modifier} partie={partie} faireEntrer={faireEntrer} arreter={arreter} />
         )}
 
         {page === "preparation" && (
@@ -285,7 +436,8 @@ export function App() {
           <div style={{ display: page === "partie" ? "contents" : "none" }}>
             <PartieVue partie={partie} rafraichir={rafraichir} dureeDebat={donnees.dureeDebat} ficheJoueur={donnees.ficheJoueur} quitter={quitter} finTest={finTest}
               historique={historique.current} remplacer={setPartie}
-              manipuler={id => { setJoueurManip(id); setPage("manip"); }} />
+              manipuler={id => { setJoueurManip(id); setPage("manip"); }}
+              revenir={() => setPage(ouverte => ouverte === "manip" ? ouverte : "partie")} />
           </div>
         )}
 

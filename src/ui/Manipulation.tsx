@@ -39,8 +39,9 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
   /** Revient à l'écran de jeu. */
   retour: () => void;
 }) {
-  // Le tag à deux en attente de son second joueur : la fenêtre de la table est ouverte tant qu'il existe.
-  const [tagEnAttente, setTagEnAttente] = useState<string | null>(null);
+  // Ce qu'on choisit sur la table : le second joueur d'un tag (amoureux, lié…), ou la place à échanger.
+  // La fenêtre de la table est ouverte tant qu'il existe. "place" n'est pas un tag : aucun ne s'appelle ainsi.
+  const [choix, setChoix] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   // Un joueur inconnu (lien périmé) retombe sur le premier : la page a toujours quelqu'un à montrer.
   const joueur = partie.joueurs.find(j => j.id === idChoisi) ?? partie.joueurs[0];
@@ -53,6 +54,9 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
   ])]
     // Les tags qu'il porte en tête de grille : on les voit sans chercher. sort() est stable : sinon, l'ordre reste.
     .sort((a, b) => Number(partie.aTag(joueur, b)) - Number(partie.aTag(joueur, a)));
+
+  // Ceux qui reviendraient avec lui (voir manipulation.mortsLiees).
+  const liees = joueur.vivant ? [] : manipulation.mortsLiees(partie, joueur.id);
 
   /** Un geste : on le fait, et on affiche le refus du moteur le cas échéant. */
   function faire(action: () => void, annonce: string) {
@@ -69,7 +73,7 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
     if (partie.aTag(joueur, type)) {
       faire(() => manipulation.retirerTag(partie, joueur.id, type), `Retrait de « ${type} »`);
     } else if (manipulation.TAGS_A_DEUX[type]) {
-      setTagEnAttente(type);
+      setChoix(type);
     } else {
       faire(() => manipulation.ajouterTag(partie, joueur.id, type), `« ${type} » sur ${joueur.nom}`);
     }
@@ -79,11 +83,12 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
   const sieges: Siege[] = partie.joueurs.map(autre => ({
     id: autre.id,
     classe: autre.id === joueur.id ? "siege-actif" : autre.vivant ? "siege-cible" : "siege-mort",
-    onClick: tagEnAttente && autre.id !== joueur.id
+    onClick: choix && autre.id !== joueur.id
       ? () => {
-          const tag = tagEnAttente;
-          setTagEnAttente(null);
-          faire(() => manipulation.ajouterTag(partie, joueur.id, tag, autre.id), `« ${tag} » sur ${joueur.nom}`);
+          const tag = choix;
+          setChoix(null);
+          if (tag === "place") faire(() => manipulation.echangerPlaces(partie, joueur.id, autre.id), `Échange de places`);
+          else faire(() => manipulation.ajouterTag(partie, joueur.id, tag, autre.id), `« ${tag} » sur ${joueur.nom}`);
         }
       : undefined,
     contenu: (
@@ -151,9 +156,13 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
           </div>
         ) : (
           <button className="bouton bouton-large" onClick={() => faire(() => manipulation.ramener(partie, joueur.id), `Retour de ${joueur.nom}`)}>
-            ✨ Ramener en jeu
+            ✨ Ramener en jeu{liees.length > 0 && ` (avec ${liees.map(j => j.nom).join(", ")})`}
           </button>
         )}
+        {liees.length > 0 && <p className="aide">Ils sont morts à cause de lui (chagrin, tir du Chasseur) : ils reviennent avec lui.</p>}
+        <button className="bouton bouton-large" onClick={() => setChoix("place")}>
+          ↔ Changer de place
+        </button>
       </section>
 
       <section className="panneau">
@@ -180,10 +189,10 @@ export function Manipulation({ partie, idChoisi, choisir, corriger, annuler, der
         )}
       </section>
 
-      {tagEnAttente && (
-        <Modale fermer={() => setTagEnAttente(null)}>
+      {choix && (
+        <Modale fermer={() => setChoix(null)}>
           <h2>{joueur.nom}</h2>
-          <p>{manipulation.TAGS_A_DEUX[tagEnAttente]}</p>
+          <p>{choix === "place" ? "Avec qui échange-t-il sa place ? Touchez l'autre joueur." : manipulation.TAGS_A_DEUX[choix]}</p>
           <div className="table-manip">
             <Table centre={<span className="table-titre">Qui ?</span>} sieges={sieges} />
           </div>

@@ -4,8 +4,8 @@ import { appliquerResultat, tourDeCarte } from "./donner";
 import { EVENEMENTS, LISTE_EVENEMENTS } from "./evenements";
 import { ALIAS_JEUX, decisionDesJeux, jouerLesJeux } from "./jeux-de-la-mort";
 import { ALIAS_RECITATION, decisionDeLaRecitation } from "./evenements/demon-des-nombres";
-import { braiseExplosee, exploserLaBraise, ORACLE as ORACLE_BRAISE, passerLaBraise, porteurDeLaBraise } from "./patate";
-import { MODE_HYBRIDES_PAR_DEFAUT, type ModeHybrides } from "./hybrides";
+import { ANNONCE_EXPLOSION, braiseExplosee, exploserLaBraise, ORACLE as ORACLE_BRAISE, passerLaBraise, porteurDeLaBraise, rechargerLaBraise } from "./patate";
+import { MODE_HYBRIDES_PAR_DEFAUT, MODES_HYBRIDES, type ModeHybrides } from "./hybrides";
 import { donnerTag } from "./recevoir";
 import { RELIQUE_PAR_DEFAUT, RELIQUES } from "./reliques";
 import { ROLES } from "./roles";
@@ -34,7 +34,11 @@ export interface OptionsPartie {
   hybrides?: ModeHybrides;   // comment les hybrides passés chez les loups vivent avec la meute (hybrides.ts)
   choixHybride?: boolean;    // les cartes hybrides choisissent leur camp (absent = oui)
   priseDOtage?: boolean;     // le Conquistador voté peut prendre le maire en otage (absent = oui)
+  evenementsDesactives?: string[]; // événements que l'oracle ne veut pas ce soir (Options) ; le Soleil reste toujours
 }
+
+/** Les options qu'Options peut changer en cours de partie (Partie.reglerOptions) : toutes, sauf la relique. */
+export type OptionsReglables = Required<Pick<OptionsPartie, "cartesFantomes" | "totem" | "hybrides" | "choixHybride" | "priseDOtage" | "evenementsDesactives">>;
 
 export interface DecisionCourante {
   alias: string;
@@ -104,6 +108,7 @@ export class Partie {
   /** Ce que les événements retiennent d'un jour à l'autre (le pouvoir du loup mort, la nuit bridée, le jour sauté). */
   etatEvenements: Record<string, any> = {};
   private totemActif: boolean;                       // option de la partie : un totem d'immunité circule
+  private totemUtilise = false;                      // le totem a servi : il est détruit, on ne le redonne plus
   peutRevoter = false;                               // l'événement propose un second vote (Coup double)
   private aRevote = false;                           // le second vote du jour a déjà eu lieu
   reportDuSablier?: number;                          // secondes restantes, pour le débat du lendemain
@@ -133,6 +138,8 @@ export class Partie {
   choixHybride: boolean;
   /** Le Conquistador voté avec sa balle prend-il le maire en otage, ou meurt-il comme un autre ? */
   priseDOtage: boolean;
+  /** Les événements retirés du tirage par l'oracle (Options). */
+  evenementsDesactives: string[];
   /** Ce que la relique retient d'un tour à l'autre (première victime déjà prise, larme utilisée…). */
   etatRelique: Record<string, any> = {};
 
@@ -144,6 +151,7 @@ export class Partie {
     this.modeHybrides = options.hybrides ?? MODE_HYBRIDES_PAR_DEFAUT;
     this.choixHybride = options.choixHybride ?? true;
     this.priseDOtage = options.priseDOtage ?? true;
+    this.evenementsDesactives = options.evenementsDesactives ?? [];
     // POURQUOI le repli sur le défaut si l'alias est inconnu : des réglages enregistrés peuvent citer
     // une relique supprimée du code depuis ; mieux vaut la Pyramide de Chichén Itzá qu'une partie qui plante.
     this.relique = RELIQUES[options.relique ?? RELIQUE_PAR_DEFAUT] ?? RELIQUES[RELIQUE_PAR_DEFAUT];
@@ -524,6 +532,44 @@ export class Partie {
    * Object.create(Partie.prototype) : la copie est une vraie Partie, avec ses méthodes, sans repasser par le
    * constructeur (qui redistribuerait les cartes et rappellerait les crochets debut()).
    */
+  /**
+   * La partie en données simples, pour l'enregistrer (stockage.ts) et la reprendre après un rechargement.
+   * POURQUOI ces exceptions : `evenement` et `relique` contiennent des fonctions (on n'en garde que l'alias),
+   * `aleatoire` en est une. Les images (joueurs, apparence) sont retirées : ce sont de longues data-URL déjà
+   * enregistrées dans les réglages, et le stockage du navigateur est limité. restaurer() les remet.
+   */
+  sauvegarde(): Record<string, unknown> {
+    const donnees: Record<string, unknown> = {};
+    for (const [cle, valeur] of Object.entries(this)) {
+      if (cle === "evenement" || cle === "relique" || cle === "aleatoire" || cle === "apparence") continue;
+      donnees[cle] = valeur;
+    }
+    donnees.joueurs = this.joueurs.map(j => ({ ...j, image: "" }));
+    donnees.aliasEvenement = this.evenement?.alias;
+    donnees.aliasRelique = this.relique.alias;
+    return donnees;
+  }
+
+  /**
+   * L'inverse de sauvegarde(). Même principe que copie() : on ne repasse pas par le constructeur, qui
+   * redistribuerait les cartes.
+   * @param images l'image de chaque joueur (par id) et l'apparence des cartes, tirées des réglages
+   */
+  static restaurer(donnees: Record<string, any>, images: { joueurs: Record<string, string>; apparence: Apparence }): Partie {
+    const partie = Object.create(Partie.prototype) as Partie;
+    const { aliasEvenement, aliasRelique, ...champs } = donnees;
+    Object.assign(partie, champs);
+    partie.joueurs = (champs.joueurs as Joueur[]).map(j => ({ ...j, image: images.joueurs[j.id] ?? "" }));
+    (partie as any).apparence = images.apparence;
+    partie.evenement = aliasEvenement ? EVENEMENTS[aliasEvenement] : undefined;
+    partie.relique = RELIQUES[aliasRelique] ?? RELIQUES[RELIQUE_PAR_DEFAUT];
+    partie.aleatoire = Math.random;
+    // Des parties enregistrées avant ces champs. Le totem : son annonce publique dit s'il a déjà servi.
+    partie.evenementsDesactives ??= [];
+    partie.totemUtilise ??= partie.infos.some(info => info.texte.includes("a utilisé son totem"));
+    return partie;
+  }
+
   copie(): Partie {
     const PARTAGES = new Set(["evenement", "relique", "aleatoire"]);
     const copie = Object.create(Partie.prototype) as Partie;
@@ -669,9 +715,16 @@ export class Partie {
     // Après la mort de l'oracle (apocalypse) : on ne demande que la victime des loups (aucune autre carte, pas même les étapes).
     if (this.etatEvenements.apocalypse) this.file = ["loup"];
 
-    // Totem d'immunité : la nuit 1, l'oracle le donne à quelqu'un, avant toutes les cartes.
-    if (this.totemActif && this.tour === 1) {
-      this.attente.push({ alias: ALIAS_TOTEM_DON, joueur: this.joueurs[0].id });
+    // Totem d'immunité : l'oracle le donne à quelqu'un, avant toutes les cartes. La nuit 1, puis chaque fois qu'il
+    // est revenu à l'oracle : son détenteur est mort ou parti SANS l'utiliser. Seul l'usage le détruit.
+    // POURQUOI au début d'une nuit, et pas à l'instant du départ : une décision urgente en plein débat prendrait
+    // la place du minuteur à l'écran. La nuit, c'est l'oracle qui mène, les yeux de tous sont fermés.
+    // C'est aussi ce qui rend l'option cochée en cours de partie utile : le totem est donné à la nuit suivante.
+    // ATTENTION : pas pendant l'apocalypse : l'oracle est « mort », il ne donne plus rien.
+    if (this.totemActif && !this.totemUtilise && !this.etatEvenements.apocalypse && !this.joueursAvecTag("totem").length) {
+      // Le tag resté sur un mort ou un absent disparaît : ramené en jeu, il ne doit pas revenir avec un second totem.
+      for (const absent of this.joueurs.filter(j => !j.vivant && this.aTag(j, "totem"))) this.retirerTag(absent, "totem", 0);
+      this.attente.push({ alias: ALIAS_TOTEM_DON, joueur: (this.vivants()[0] ?? this.joueurs[0]).id });
     }
 
     // La relique peut ouvrir sa décision dès le début de la nuit (la Boussole de Xibalba). Elle passe
@@ -764,7 +817,7 @@ export class Partie {
       return {
         alias, titre: "Totem d'immunité", image: "🗿", porteurs: [],
         decision: {
-          message: "Première nuit : donnez le totem d'immunité à un joueur, discrètement ou devant tout le monde. Avant chaque vote, il pourra l'utiliser une fois pour annuler toutes les voix contre lui.",
+          message: `${this.tour === 1 ? "Première nuit" : "Le totem est entre les mains de l'oracle (personne ne l'a utilisé)"} : donnez le totem d'immunité à un joueur, discrètement ou devant tout le monde. Avant chaque vote, il pourra l'utiliser une fois pour annuler toutes les voix contre lui.`,
           choix: [{ id: "donner", label: "Donner le totem", cible: "un_joueur" }]
         }
       };
@@ -803,8 +856,9 @@ export class Partie {
     if (alias === ALIAS_TOTEM_DON) {
       appliquerResultat(this, { donner: [{ tag: "totem", a: choix.cibles[0] }] }, "totem");
     } else if (alias === ALIAS_TOTEM && choix.id === "utiliser" && moi) {
-      // Le totem est consommé ; « immunise » dure jusqu'à l'aube et couvre donc un éventuel second vote.
+      // Le totem est détruit ; « immunise » dure jusqu'à l'aube et couvre donc un éventuel second vote.
       this.retirerTag(moi, "totem", 0);
+      this.totemUtilise = true;
       appliquerResultat(this, {
         donner: [{ tag: "immunise", a: moi.id, meta: { expire: "aube" } }],
         infos: [{ pour: "tous", texte: `${moi.nom} a utilisé son totem d'immunité : tous les votes contre lui sont annulés.` }]
@@ -907,6 +961,23 @@ export class Partie {
     return this.phase === "debat" && !this.plaidoirie && braiseExplosee(this, ecoule);
   }
   exploserLaBraise(ecoule: number): void { exploserLaBraise(this, ecoule); }
+
+  /** La braise a-t-elle explosé depuis l'entrée `index` du journal ? (Annuler : l'étape défaite était-elle une explosion ?) */
+  braiseAExploseDepuis(index: number): boolean {
+    return this.journal.slice(index).some(entree => entree.texte?.startsWith(ANNONCE_EXPLOSION));
+  }
+
+  /**
+   * L'oracle annule une explosion tombée au mauvais moment : la braise repart, avec un nouveau moment d'explosion
+   * secret (1 à 3 minutes plus tard, ou un passage plus loin). Appelé sur la copie rendue par Annuler.
+   * POURQUOI : la copie garde l'ancien temps d'explosion, déjà dépassé. Sans recharge, elle exploserait de
+   * nouveau à la seconde suivante, et Annuler ne servirait à rien.
+   */
+  relancerLaBraise(ecoule: number): void {
+    if (!porteurDeLaBraise(this)) return;
+    rechargerLaBraise(this, ecoule);
+    this.log({ type: "action", source: "oracle", texte: "✋ L'oracle annule l'explosion : la braise repart, et explosera plus tard." });
+  }
   /** @param versId un joueur, ou "oracle" ; ignoré quand la braise est chez l'oracle (maire, sinon joueur au hasard) */
   passerLaBraise(versId: string | undefined, ecoule: number): void { passerLaBraise(this, versId, ecoule); }
 
@@ -921,6 +992,8 @@ export class Partie {
 
   /** Le détenteur du totem, s'il y en a un, est consulté avant le vote (décision urgente). */
   private consulterLeTotem(): void {
+    // Option décochée en cours de partie : le détenteur garde son tag, mais on ne le lui propose plus.
+    if (!this.totemActif) return;
     const detenteur = this.joueursAvecTag("totem")[0];
     if (detenteur) this.attente.push({ alias: ALIAS_TOTEM, joueur: detenteur.id });
   }
@@ -943,6 +1016,20 @@ export class Partie {
    * ATTENTION : la victoire n'est pas vérifiée ici, mais au prochain passage de phase, comme d'habitude.
    */
 
+  /**
+   * Un joueur arrive en cours de partie (page Options). Il s'assoit en dernière place, vivant, sans tag ; l'oracle
+   * choisit ensuite sa carte et sa place dans la page Manip.
+   * POURQUOI pas de distribution : c'est l'oracle qui décide de l'équilibre (souvent un simple villageois).
+   * ATTENTION : sa carte n'est appelée qu'à partir de la nuit suivante (la file de cette nuit est déjà faite).
+   */
+  ajouterJoueur(nouveau: JoueurInitial): void {
+    if (this.joueurs.some(j => j.id === nouveau.id)) throw new Error(`${nouveau.nom} est déjà dans la partie.`);
+    const joueur: Joueur = { ...nouveau, vivant: true, tags: [], memoire: this.role(nouveau.role).init?.() ?? {} };
+    this.joueurs.push(joueur);
+    this.log({ type: "action", source: "oracle", joueur: joueur.id, texte: `✋ ${joueur.nom} rejoint la partie` });
+    appliquerResultat(this, this.roleDe(joueur).debut?.(this, joueur), joueur.role);
+  }
+
   /** Le joueur quitte la partie, sans aucun effet en chaîne. */
   retirerDuJeu(id: string): void {
     const joueur = this.joueur(id);
@@ -955,8 +1042,17 @@ export class Partie {
   ramenerEnJeu(id: string): void {
     const joueur = this.joueur(id);
     if (joueur.vivant) return;
+    // ATTENTION : un mort garde ses tags, dont l'écharpe (joueursAvecTag ne regarde que les vivants). Si le village
+    // a élu un autre maire entre-temps, le revenant la rend : sinon, il y aurait deux maires. S'il n'y en a pas
+    // d'autre, il la garde (Manip « sortir » puis « ramener » le maire : rien ne change).
+    // Trouvé par simulation.test.ts (2000 parties au hasard) : tuer le maire, élire son successeur, le ramener.
+    const maireEnPlace = this.joueursAvecTag("maire")[0];
     joueur.vivant = true;
     this.log({ type: "action", source: "oracle", joueur: id, texte: `✋ L'oracle ramène ${joueur.nom} en jeu` });
+    if (maireEnPlace && this.aTag(joueur, "maire")) {
+      this.retirerTag(joueur, "maire", 0);
+      this.log({ type: "action", source: "oracle", joueur: id, texte: `${joueur.nom} n'est plus maire : ${maireEnPlace.nom} l'est.` });
+    }
   }
 
   /**
@@ -969,6 +1065,129 @@ export class Partie {
     if (!joueur.vivant) throw new Error(`${joueur.nom} est mort : il ne peut pas être maire.`);
     this.log({ type: "action", source: "oracle", joueur: id, texte: `✋ L'oracle nomme ${joueur.nom} maire` });
     appliquerResultat(this, { donner: [{ tag: "maire", a: id }] }, "oracle");
+  }
+
+  /**
+   * Après une correction de l'oracle (page Manip) : un camp a-t-il gagné ? Si oui, la partie se termine TOUT DE
+   * SUITE, même en pleine nuit ou en plein débat. Renvoie true si elle est finie.
+   * POURQUOI ne pas attendre la prochaine transition, comme les règles : sorti en plein débat, le dernier loup
+   * laissait le village voter, et éliminer un innocent, avant que la victoire soit annoncée.
+   * ATTENTION : pas tant qu'une décision urgente attend (tir du Chasseur…) : elle peut encore changer le
+   * vainqueur (un amoureux touché). La victoire sera vérifiée à la transition suivante, comme d'habitude.
+   * La file de la nuit est vidée : decisionCourante() appellerait sinon une carte dans une partie terminée.
+   */
+  verifierApresCorrection(): boolean {
+    if (this.phase === "fin" || this.attente.length) return false;
+    const finie = this.verifier();
+    if (finie) this.file = [];
+    return finie;
+  }
+
+  /**
+   * Les options de la page Options, appliquées à la partie EN COURS (App les repasse à chaque changement).
+   * Renvoie true si quelque chose a changé.
+   * @param noter false pour un simple réalignement (une étape rendue par Annuler, une partie reprise) : l'oracle
+   *              n'a rien changé à ce moment-là, le journal n'a rien à dire.
+   * POURQUOI pas la relique : elle a agi au lancement (debut(), état retenu). Elle change à la partie suivante.
+   * ATTENTION : chaque option prend effet au moment où le moteur la lit. Le totem est donné au début d'une nuit
+   * (voir commencerNuit) ; décoché, il n'est plus proposé avant les votes. Les cartes fantômes comptent à partir
+   * de la prochaine nuit (la file est faite). La victoire n'est PAS vérifiée ici : App appelle
+   * verifierApresCorrection() ensuite, comme après Manip.
+   */
+  reglerOptions(options: OptionsReglables, noter = true): boolean {
+    const changements = this.changementsDOptions(options);
+    const totemRetire = this.totemActif && !options.totem;
+    const evenementRetire = this.evenementRetireAvantDAvoirLieu(options.evenementsDesactives);
+    // L'apocalypse a retiré toutes les cartes de la nuit : une option ne les fait pas revenir.
+    this.cartesFantomes = options.cartesFantomes && !this.etatEvenements.apocalypse;
+    this.totemActif = options.totem;
+    this.modeHybrides = options.hybrides;
+    this.choixHybride = options.choixHybride;
+    this.priseDOtage = options.priseDOtage;
+    this.evenementsDesactives = [...options.evenementsDesactives];
+    if (!changements.length) return false;
+    // Choix de camp décoché pendant la nuit 1 : la Fée, le Prêtre et le Beau Parleur n'ont plus de question à
+    // poser. On les retire de la nuit EN COURS (même celui qui est à l'écran), comme s'ils n'y avaient jamais été.
+    // ATTENTION : le recocher ne les remet pas : la file de la nuit ne s'allonge jamais en cours de route.
+    if (!this.choixHybride && this.tour === 1 && this.phase === "nuit") {
+      this.file = this.file.filter(alias => !ROLES[alias]?.choisitSonCamp);
+    }
+    if (noter) this.log({ type: "action", source: "oracle", texte: `✋ L'oracle change les options : ${changements.join(", ")}.` });
+    // FLUX : les conséquences viennent APRÈS la ligne des options, pour que le journal se lise dans l'ordre.
+    // Elles valent aussi en réalignement (noter = false) : une copie rendue par Annuler doit être dans le même état.
+    if (totemRetire) this.retirerLesTotems(noter);
+    if (evenementRetire) {
+      this.choisirEvenement(this.tirerEvenement(evenementRetire));
+      if (noter) this.log({ type: "action", source: "oracle", texte: `✋ Événement retiré : un nouveau tirage le remplace.` });
+    }
+    return true;
+  }
+
+  /**
+   * Totem décoché : celui qui le tient le perd, et les questions du totem en attente disparaissent.
+   * POURQUOI : sinon la table montre un totem que le moteur ne propose plus d'utiliser (consulterLeTotem),
+   * et son détenteur se croit protégé.
+   */
+  private retirerLesTotems(noter: boolean): void {
+    this.attente = this.attente.filter(attendue => attendue.alias !== ALIAS_TOTEM_DON && attendue.alias !== ALIAS_TOTEM);
+    for (const detenteur of this.joueursAvecTag("totem")) {
+      this.retirerTag(detenteur, "totem", 0);
+      if (noter) this.log({ type: "action", source: "oracle", texte: `✋ ${detenteur.nom} rend son totem : l'option est retirée.` });
+    }
+  }
+
+  /**
+   * L'événement affiché aujourd'hui, si `desactives` le retire alors qu'il n'a pas encore eu lieu (ni validé, ni
+   * commencé, ni imposé). Renvoie son alias, ou undefined. Mêmes conditions que « Un autre » (verifierRemplacable).
+   */
+  private evenementRetireAvantDAvoirLieu(desactives: string[]): string | undefined {
+    const affiche = this.evenement;
+    if (this.phase !== "evenement" || !affiche || affiche.alias === "soleil") return undefined;
+    if (this.evenementApplique || this.evenementEntame || affiche.force) return undefined;
+    const vientDEtreRetire = desactives.includes(affiche.alias) && !this.evenementsDesactives.includes(affiche.alias);
+    return vientDEtreRetire ? affiche.alias : undefined;
+  }
+
+  /**
+   * Les noms des joueurs et l'apparence des cartes (titres, images) changés dans Options, appliqués à la partie en
+   * cours. Renvoie true si quelque chose a changé. Rien au journal : c'est de l'affichage, pas du jeu.
+   * @param noms le nom de chaque joueur, par id (les joueurs absents de la partie sont ignorés)
+   * POURQUOI comparer l'apparence par RÉFÉRENCE : App la recalcule seulement quand les cartes changent
+   * (useMemo). La comparer en profondeur sérialiserait toutes les images des cartes à chaque frappe dans Options.
+   * ATTENTION : les lignes déjà écrites au journal gardent l'ancien nom : elles ont été écrites en texte.
+   */
+  reglerAffichage(noms: Record<string, string>, apparence: Apparence): boolean {
+    let change = this.apparence !== apparence;
+    this.apparence = apparence;
+    for (const joueur of this.joueurs) {
+      const nom = noms[joueur.id];
+      if (nom !== undefined && nom !== joueur.nom) {
+        joueur.nom = nom;
+        change = true;
+      }
+    }
+    return change;
+  }
+
+  /**
+   * Ce que `options` changerait, en mots (« prise d'otage : non »), pour le journal et le récapitulatif.
+   * POURQUOI comparer option par option, et pas le tout en JSON : le journal doit dire LAQUELLE a changé.
+   */
+  private changementsDOptions(options: OptionsReglables): string[] {
+    const ouiNon = (valeur: boolean) => (valeur ? "oui" : "non");
+    const changements: string[] = [];
+    if (options.cartesFantomes !== this.cartesFantomes && !this.etatEvenements.apocalypse) changements.push(`cartes fantômes : ${ouiNon(options.cartesFantomes)}`);
+    if (options.totem !== this.totemActif) changements.push(`totem d'immunité : ${ouiNon(options.totem)}`);
+    if (options.hybrides !== this.modeHybrides) changements.push(`hybrides des loups : ${MODES_HYBRIDES.find(m => m.mode === options.hybrides)?.titre ?? options.hybrides}`);
+    if (options.choixHybride !== this.choixHybride) changements.push(`choix de camp des hybrides : ${ouiNon(options.choixHybride)}`);
+    if (options.priseDOtage !== this.priseDOtage) changements.push(`prise d'otage : ${ouiNon(options.priseDOtage)}`);
+    // CONCEPT : la différence de deux listes, dans les deux sens, avec filter + includes.
+    const retires = options.evenementsDesactives.filter(alias => !this.evenementsDesactives.includes(alias));
+    const remis = this.evenementsDesactives.filter(alias => !options.evenementsDesactives.includes(alias));
+    const titreDe = (alias: string) => EVENEMENTS[alias]?.titre ?? alias;
+    if (retires.length) changements.push(`événements retirés : ${retires.map(titreDe).join(", ")}`);
+    if (remis.length) changements.push(`événements remis : ${remis.map(titreDe).join(", ")}`);
+    return changements;
   }
 
   /* ---------- Événement du jour : tiré, éventuellement remplacé, puis appliqué ---------- */
@@ -1042,7 +1261,8 @@ export class Partie {
   /** Les événements que le tirage peut donner aujourd'hui, et que l'oracle peut choisir à la main. */
   evenementsPossibles(): Evenement[] {
     if (this.etatEvenements.apocalypse) return [EVENEMENTS.soleil];
-    const retires = this.relique.evenementsRetires ?? [];
+    // Ceux que retire la relique, et ceux que l'oracle a désactivés. Le Soleil ne l'est jamais : c'est « Passer ».
+    const retires = [...(this.relique.evenementsRetires ?? []), ...this.evenementsDesactives.filter(alias => alias !== "soleil")];
     return LISTE_EVENEMENTS.filter(e => !retires.includes(e.alias) && e.possible?.(this) !== false);
   }
 
@@ -1231,12 +1451,22 @@ export class Partie {
     this.commencerNuit();
   }
 
-  /** Morts survenues depuis le début de la phase, avec la carte révélée. */
+  /**
+   * Morts survenues depuis le début de la phase, avec la carte révélée : le rapport de l'aube et du vote.
+   * ATTENTION : seulement ceux qui sont ENCORE morts. Un joueur ramené par l'oracle (Manip) depuis garde sa mort
+   * au journal, mais le rapport ne doit plus l'annoncer. Tué à nouveau dans la même phase, il n'apparaît qu'une
+   * fois, avec sa dernière cause.
+   */
   morts(depuis = this.debutPhase): { joueur: Joueur; cause?: string }[] {
-    return this.journal
-      .slice(depuis)
-      .filter(e => e.type === "recu" && e.tag === "mort")
-      .map(e => ({ joueur: this.joueur(e.joueur!), cause: e.cause }));
+    const derniereCause = new Map<string, string | undefined>();
+    for (const e of this.journal.slice(depuis)) {
+      if (e.type === "recu" && e.tag === "mort") derniereCause.set(e.joueur!, e.cause);
+    }
+    // CONCEPT : une Map garde l'ordre de la PREMIÈRE insertion d'une clé, même quand on la réécrit : l'ordre des
+    // morts reste celui du journal.
+    return [...derniereCause]
+      .map(([id, cause]) => ({ joueur: this.joueur(id), cause }))
+      .filter(({ joueur }) => !joueur.vivant);
   }
 
   /**
@@ -1348,6 +1578,10 @@ export class Partie {
       const leMaire = maire ? `le maire (${maire.nom})` : "le maire";
       rappels.push(`${joueur.nom} part avec 2 voix contre lui ; ${leMaire} ne vote pas.`);
     }
+    // Règle d'égalité : le maire tranche. Rappelée à chaque vote, pour clore la dispute avant qu'elle commence.
+    // POURQUOI en dernier : les rappels du jour (événement, relique, rôles) changent ce vote-ci ; celle-ci est générale.
+    const maire = this.joueursAvecTag("maire")[0];
+    if (maire) rappels.push(`En cas d'égalité, c'est le maire (${maire.nom}) qui décide.`);
     return rappels;
   }
 }

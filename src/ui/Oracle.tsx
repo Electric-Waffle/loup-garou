@@ -214,11 +214,19 @@ export function Oracle() {
             <li>Le réglage <em>Fiche du joueur et manipulation</em> (Options), décoché, retire la fiche et la page Manip : rien ne s'ouvre à l'appui long.</li>
             <li><strong>▼ Réduire</strong> replie le panneau pour voir toute la table ; il se rouvre de lui-même à l'étape suivante.</li>
             <li><strong>📜 Journal</strong> : tout ce qui s'est passé depuis le début, secrets compris.</li>
-            <li><strong>↶ Annuler</strong> revient à l'étape d'avant, jusqu'à 40 fois. Le panneau dit où vous êtes revenu.</li>
+            <li><strong>La partie est enregistrée</strong> après chaque action : si le téléphone se met en veille ou si la page se recharge, elle reprend là où elle en était, avec ses étapes à annuler.</li>
+            <li><strong>Un retardataire</strong> : dans Options, « Entrer en jeu » à côté de son nom. Il arrive en villageois ; la page Manip s'ouvre pour choisir sa carte et, avec « Changer de place », le mettre à son siège.</li>
+            <li><strong>Égalité au vote</strong> : c'est le maire qui décide (rappelé à l'écran du vote).</li>
+            <li><strong>↶ Annuler</strong> revient à l'étape d'avant, jusqu'à 40 fois. Le panneau dit où vous êtes revenu. Une braise sacrée qui explose au mauvais moment : « Annuler » la relance, avec un nouveau moment d'explosion secret (1 à 3 minutes plus tard).</li>
             <li>
               <strong>Les corrections</strong> : le bouton « Manipuler » de la fiche ouvre une page sur ce joueur. Vous y
               donnez ou retirez ses tags, changez sa carte, le nommez maire, le sortez de la partie, le tuez ou le
-              ramenez. « ↶ Annuler » défait chaque geste.
+              ramenez. « ↶ Annuler » défait chaque geste. Si une correction fait gagner un camp (le dernier loup
+              sort), la partie se termine aussitôt. Un joueur sorti avec la braise la rend à l'oracle.
+            </li>
+            <li>
+              <strong>Les options</strong> (Options) changées pendant une partie valent tout de suite pour elle, sauf
+              la relique, qui attend la partie suivante.
             </li>
           </ul>
         </div>
@@ -231,6 +239,10 @@ export function Oracle() {
             <li>La partie s'arrête dès qu'un camp gagne : le panneau annonce le vainqueur.</li>
             <li><strong>Télécharger le récap (PDF)</strong> garde une trace de la partie : la table finale et tout le journal.</li>
             <li><strong>Nouvelle partie</strong> ramène à Préparer, avec les mêmes joueurs et les mêmes places.</li>
+            <li>
+              <strong>Arrêter avant la fin</strong> : « Arrêter la partie », en haut d'Options, l'efface sans vainqueur.
+              Lancer une nouvelle partie depuis Préparer l'efface aussi, après confirmation.
+            </li>
           </ul>
         </div>
       </section>

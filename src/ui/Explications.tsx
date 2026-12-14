@@ -229,7 +229,7 @@ function Regles() {
         <li><strong>Élection du maire</strong> : le premier jour, et chaque fois qu'il n'y a plus de maire, le village en élit un.</li>
         <li><strong>Événement</strong> : un événement du jour est tiré ; il change les règles de la journée.</li>
         <li><strong>Débat</strong> : chacun accuse, se défend, bluffe. Un minuteur limite la discussion.</li>
-        <li><strong>Vote</strong> : le village élimine un joueur, qui révèle sa carte. Il peut aussi n'éliminer personne.</li>
+        <li><strong>Vote</strong> : le village élimine un joueur, qui révèle sa carte. Il peut aussi n'éliminer personne. En cas d'égalité, c'est le maire qui décide.</li>
       </ol>
       <p>Puis la nuit retombe, jusqu'à ce qu'un camp gagne.</p>
       <h3>Les liens et les tags</h3>
@@ -242,7 +242,9 @@ function Regles() {
         Case à cocher en haut des <em>Options</em>. La première nuit, l'oracle donne un totem à un joueur, qui le garde en
         secret, ou non. Avant chaque vote, le village ferme les yeux et le détenteur dit à l'oracle s'il l'utilise.
         Le village rouvre ensuite les yeux : si le totem a été utilisé, tout le monde le sait, toutes les voix contre
-        lui sont annulées pour ce vote, et le totem disparaît. Un totem inutilisé reste valable pour les votes suivants.
+        lui sont annulées pour ce vote, et le totem disparaît. Un totem inutilisé reste valable pour les votes suivants. Seul son usage le
+        détruit : si son détenteur meurt ou quitte la partie sans l'avoir utilisé, le totem revient à l'oracle, qui le
+        redonne au début de la nuit suivante.
       </p>
       {/* Les amoureux sont expliqués dans la partie « Fin du jeu » (finsDuJeu.ts). */}
       <h3>Les cartes hybrides</h3>

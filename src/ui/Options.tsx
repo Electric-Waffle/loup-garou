@@ -31,7 +31,9 @@
  * ===================================================================================== */
 
 import type { MouseEvent } from "react";
+import { LISTE_EVENEMENTS } from "../moteur/evenements";
 import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
+import type { Partie } from "../moteur/partie";
 import { LISTE_RELIQUES, RELIQUES } from "../moteur/reliques";
 import { LISTE_ROLES } from "../moteur/roles";
 import type { Role } from "../moteur/types";
@@ -49,7 +51,24 @@ import { ChoixImage, Visuel } from "./Visuel";
  * @param donnees  tous les réglages actuels (lecture seule pour ce composant)
  * @param modifier fonction de App.tsx qui remplace les réglages par un nouvel objet
  */
-export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d: Donnees) => void }) {
+export function Options({ donnees, modifier, partie, faireEntrer, arreter }: {
+  donnees: Donnees;
+  modifier: (d: Donnees) => void;
+  /** La partie en cours, s'il y en a une : les joueurs qui n'y sont pas peuvent y entrer, et on peut l'arrêter. */
+  partie: Partie | null;
+  faireEntrer: (profil: JoueurProfil) => void;
+  /** Efface la partie en cours (App demande confirmation). */
+  arreter: () => void;
+}) {
+  /** Coche ou décoche un événement pour la soirée. */
+  function basculerEvenement(alias: string) {
+    const desactives = donnees.evenementsDesactives;
+    modifier({
+      ...donnees,
+      evenementsDesactives: desactives.includes(alias) ? desactives.filter(a => a !== alias) : [...desactives, alias]
+    });
+  }
+
   /* -----------------------------------------------------------------------------------
    *  Fonctions qui modifient les réglages.
    *
@@ -165,12 +184,30 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
     modifier({ ...donnees, relique: aliasRelique, distribution });
   }
 
+  // Les noms portés par plusieurs joueurs (casse et espaces ignorés) : un avertissement, pas une interdiction.
+  // CONCEPT : un Map de comptage, rempli en un passage ; puis on garde les noms vus plus d'une fois.
+  const compte = new Map<string, { nom: string; n: number }>();
+  for (const { nom } of donnees.joueurs) {
+    const cle = nom.trim().toLocaleLowerCase();
+    if (!cle) continue;
+    compte.set(cle, { nom: nom.trim(), n: (compte.get(cle)?.n ?? 0) + 1 });
+  }
+  const homonymes = [...compte.values()].filter(({ n }) => n > 1).map(({ nom }) => nom);
+
   return (
     <div className="page">
       {/* La partie d'abord : ce sont les réglages qu'on change d'une soirée à l'autre. Les cartes et les
           joueurs, plus bas, se règlent une fois pour toutes. */}
       <section>
         <h2>Partie</h2>
+        {/* ATTENTION : dans un Reglage, toucher le titre « appuie » sur le bouton (c'est un <label>). Sans danger :
+            App demande confirmation avant d'effacer. */}
+        {partie && partie.phase !== "fin" && (
+          <Reglage titre="Partie en cours" aide="L'efface et revient à Préparer. Lancer une nouvelle partie l'efface aussi. Les réglages ci-dessous et les événements valent aussi pour la partie en cours, sauf la relique.">
+
+            <button className="bouton bouton-danger" onClick={arreter}>Arrêter la partie</button>
+          </Reglage>
+        )}
         <Reglage titre="Débat (minutes)">
           <input
             className="champ champ-court"
@@ -186,7 +223,7 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
             la partie précédente en reçoit une pour aider l'autre camp à la suivante. */}
         <Reglage
           titre="Relique"
-          aide={`${RELIQUES[donnees.relique]?.description ?? ""} Le camp qui a perdu la partie précédente offre une relique à l'autre camp.`}
+          aide={`${RELIQUES[donnees.relique]?.description ?? ""} Le camp qui a perdu la partie précédente offre une relique à l'autre camp.${partie && partie.phase !== "fin" ? " Changée maintenant, elle vaudra pour la prochaine partie." : ""}`}
         >
           <select
             className="champ"
@@ -218,7 +255,7 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
 
         <Reglage
           titre="Choix de camp des hybrides"
-          aide="Coché : la Fée, le Prêtre et le Beau Parleur choisissent leur camp la première nuit, et le Rat mordu choisit. Décoché : Fée, Prêtre et Beau Parleur restent du village, et le Rat mordu mord forcément un loup."
+          aide="Coché : la Fée, le Prêtre et le Beau Parleur choisissent leur camp la première nuit, et le Rat mordu choisit. Décoché : Fée, Prêtre et Beau Parleur restent du village, et le Rat mordu mord forcément un loup. Décoché pendant la première nuit, ceux qui n'ont pas encore joué ne sont plus appelés."
         >
           <input
             type="checkbox"
@@ -229,7 +266,7 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
 
         <Reglage
           titre="Prise d'otage du Conquistador"
-          aide="Coché : voté avec sa balle, il prend le maire en otage au lieu de mourir. Décoché : il meurt comme un autre ; il garde son tir de nuit."
+          aide="Coché : voté avec sa balle, il prend le maire en otage au lieu de mourir. Décoché : il meurt comme un autre ; il garde son tir de nuit. Décocher ne libère pas un otage déjà pris : dans Manip, « Tout retirer » sur l'otage et sur le Conquistador."
         >
           <input
             type="checkbox"
@@ -251,7 +288,7 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
 
         <Reglage
           titre="Totem d'immunité 🗿"
-          aide="La première nuit, l'oracle le donne à un joueur. Avant un vote, il peut s'en servir une fois pour annuler toutes les voix contre lui."
+          aide="La première nuit, l'oracle le donne à un joueur. Avant un vote, il peut s'en servir une fois pour annuler toutes les voix contre lui. Seul cet usage le détruit : si son détenteur meurt ou s'en va sans l'avoir utilisé, l'oracle le redonne la nuit suivante. En cours de partie : décoché, son détenteur le rend ; coché, il est donné à la nuit suivante."
         >
           <input
             type="checkbox"
@@ -271,6 +308,29 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
             onChange={evenement => modifier({ ...donnees, ficheJoueur: evenement.target.checked })}
           />
         </Reglage>
+      </section>
+
+      <section>
+        <h2>Événements</h2>
+        <p className="aide">
+          Décochez ceux que vous ne voulez pas ce soir : ils ne sont plus tirés. Le Soleil reste toujours possible.
+          {partie && partie.phase !== "fin" && " Cela vaut aussi pour la partie en cours : un événement retiré alors qu'il est affiché, et pas encore validé, est remplacé par un nouveau tirage."}
+        </p>
+        <ul className="liste-cochable liste-evenements-options">
+          {LISTE_EVENEMENTS.filter(evenement => evenement.alias !== "soleil").map(evenement => (
+            <li key={evenement.alias}>
+              <label title={evenement.description}>
+                <input
+                  type="checkbox"
+                  checked={!donnees.evenementsDesactives.includes(evenement.alias)}
+                  onChange={() => basculerEvenement(evenement.alias)}
+                />
+                <Visuel src={evenement.image} nom={evenement.titre} taille={28} />
+                {evenement.titre}
+              </label>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section>
@@ -330,11 +390,26 @@ export function Options({ donnees, modifier }: { donnees: Donnees; modifier: (d:
               regler={patch => reglerJoueur(joueur.id, patch)}
               supprimer={() => supprimerJoueur(joueur.id)}
               verrou={donnees.verrou}
+              // Une partie en cours, et il n'y est pas : il peut la rejoindre.
+              entrer={partie && partie.phase !== "fin" && !partie.joueurs.some(j => j.id === joueur.id)
+                ? () => faireEntrer(joueur)
+                : undefined}
             />
           ))}
         </ul>
-        <button className="bouton" onClick={ajouterJoueur} disabled={donnees.verrou}>+ Ajouter un joueur</button>
-        {donnees.verrou && <p className="aide">🔒 Rôles verrouillés (page Préparer) : on ne peut ni ajouter ni supprimer de joueur.</p>}
+        <button className="bouton" onClick={ajouterJoueur}>+ Ajouter un joueur</button>
+        {homonymes.length > 0 && (
+          <p className="aide">⚠️ Même nom pour plusieurs joueurs : {homonymes.join(", ")}. La table, les votes et le journal ne les distingueront pas (ajoutez une initiale).</p>
+        )}
+        {partie && partie.phase !== "fin" && (
+          <p className="aide">
+            Une partie est en cours : « Entrer en jeu » y fait asseoir un joueur, en simple villageois. La page Manip
+            s'ouvre ensuite sur lui pour choisir sa carte et sa place.
+          </p>
+        )}
+        {donnees.verrou && (
+          <p className="aide">🔒 Rôles verrouillés (page Préparer) : on ne peut pas supprimer de joueur, et un nouveau joueur n'est pas assis à la table de Préparer.</p>
+        )}
       </section>
     </div>
   );
@@ -460,13 +535,16 @@ function LigneJoueur({
   joueur,
   regler,
   supprimer,
-  verrou
+  verrou,
+  entrer
 }: {
   joueur: JoueurProfil;
   regler: (patch: Partial<JoueurProfil>) => void;
   supprimer: () => void;
   /** Rôles verrouillés : supprimer un joueur effacerait la distribution. */
   verrou: boolean;
+  /** Le faire entrer dans la partie en cours ; absent s'il n'y a pas de partie, ou s'il y est déjà. */
+  entrer?: () => void;
 }) {
   return (
     <li>
@@ -478,6 +556,7 @@ function LigneJoueur({
         aria-label="Nom du joueur"
       />
       <ChoixImage onImage={image => regler({ image: image })} />
+      {entrer && <button className="bouton bouton-principal" onClick={entrer}>Entrer en jeu</button>}
       <button className="bouton bouton-danger" onClick={supprimer} disabled={verrou} aria-label={`Supprimer ${joueur.nom}`}>
         ✕
       </button>

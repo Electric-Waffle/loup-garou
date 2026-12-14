@@ -48,6 +48,7 @@ import { Roulotte } from "./Roulotte";
 import { ALIAS_RECITATION } from "../moteur/evenements/demon-des-nombres";
 import { Visuel } from "./Visuel";
 import { ATTENTE_AVANT_DE_PASSER } from "../moteur/patate";
+import { ecrireMinuteur, lireMinuteur } from "./stockage";
 
 /* =====================================================================================
  *  1. Libellés
@@ -179,7 +180,8 @@ export function PartieVue({
   finTest,
   historique,
   remplacer,
-  manipuler
+  manipuler,
+  revenir
 }: {
   partie: Partie;
   rafraichir: () => void;
@@ -192,6 +194,12 @@ export function PartieVue({
   remplacer: (partie: Partie) => void;
   /** Ouvre la page Manip sur ce joueur. */
   manipuler: (idJoueur: string) => void;
+  /**
+   * Ramène l'oracle sur la page de jeu. La page reste montée (cachée) quand il est ailleurs : la braise peut donc
+   * exploser pendant qu'il lit une règle. Sans ce retour, il reviendrait sur un résultat sans avoir rien vu.
+   * ATTENTION : App le laisse dans Manip : il est en train d'agir sur la partie, on ne l'interrompt pas.
+   */
+  revenir: () => void;
 }) {
   // La décision à prendre maintenant, ou undefined s'il n'y en a pas.
   // FLUX : cette question est reposée à CHAQUE rendu. Il n'y a pas de boucle "pour chaque
@@ -290,7 +298,14 @@ export function PartieVue({
   function annuler() {
     const precedente = historique.pop();
     if (!precedente) return;
-    remplacer(precedente.partie);
+    // Annuler une explosion de la braise : la copie la relance, sinon elle exploserait à la seconde suivante.
+    // FLUX : le temps écoulé vient de l'enregistrement du débat (le minuteur, démonté à l'explosion, n'est plus là) ;
+    // le minuteur remonté repartira de ce même temps (prop depart), donc les deux horloges restent d'accord.
+    const copie = precedente.partie;
+    if (copie.phase === "debat" && partie.braiseAExploseDepuis(copie.journal.length)) {
+      copie.relancerLaBraise(lireMinuteur(copie.tour, copie.debutPhase)?.ecoule ?? 0);
+    }
+    remplacer(copie);
     setAnnule(precedente.annonce);
   }
 
@@ -615,7 +630,7 @@ export function PartieVue({
                   POURQUOI key : une nouvelle réunion la nuit suivante doit repartir à zéro ; sans
                   key, React garderait le même Minuteur, avec son temps déjà écoulé. */}
               {courante.decision.minuteur !== undefined && (
-                <Minuteur key={`${courante.alias}-${partie.tour}`} minutes={courante.decision.minuteur / 60} />
+                <MinuteurDeNuit key={`${courante.alias}-${partie.tour}`} partie={partie} carte={courante.alias} minutes={courante.decision.minuteur / 60} />
               )}
 
               {/* Le pied du panneau : les options, puis le choix des cibles et « Valider ».
@@ -722,7 +737,7 @@ export function PartieVue({
               </div>
             </section>
           ) : (
-            <EtapeDeJour partie={partie} agir={agir} dureeDebat={dureeDebat} quitter={quitter} designe={designe} passage={passage} setPassage={setPassage} />
+            <EtapeDeJour partie={partie} agir={agir} dureeDebat={dureeDebat} quitter={quitter} designe={designe} passage={passage} setPassage={setPassage} revenir={revenir} />
           )}
 
           {erreur && <p className="erreur">{erreur}</p>}
@@ -760,7 +775,8 @@ function EtapeDeJour({
   quitter,
   designe,
   passage,
-  setPassage
+  setPassage,
+  revenir
 }: {
   partie: Partie;
   agir: (action: () => void) => void;
@@ -771,6 +787,8 @@ function EtapeDeJour({
   /** Braise sacrée : le temps de débat écoulé au clic sur « Passer la braise », ou null. */
   passage: number | null;
   setPassage: (ecoule: number | null) => void;
+  /** Ramène l'oracle sur la page de jeu (voir PartieVue). */
+  revenir: () => void;
 }) {
   const nomDuDesigne = designe ? partie.joueur(designe).nom : undefined;
 
@@ -924,11 +942,22 @@ function EtapeDeJour({
       const braise = accuse ? undefined : partie.braise();
       const attenteRestante = braise ? Math.max(0, ATTENTE_AVANT_DE_PASSER - (ecoule - braise.depuis)) : 0;
       /** Chaque seconde de débat : le moteur dit si le temps d'explosion est atteint. */
+      // Le débat est enregistré à part, à chaque seconde et à chaque « ±1 min » : un rechargement le reprend où il en
+      // était, avec le compte de la braise (qui vit dans la partie, en secondes de ce même compte).
+      // ATTENTION : lireMinuteur est relu à chaque rendu, mais le Minuteur ne lit son départ qu'à son montage.
+      const repris = lireMinuteur(partie.tour, partie.debutPhase);
+      function enregistrerLeDebat() {
+        ecrireMinuteur({ tour: partie.tour, debut: partie.debutPhase, ecoule: ecouleRef.current, restantes: secondesRestantes.current ?? 0 });
+      }
       function aChaqueSeconde(ecouleesMaintenant: number) {
         ecouleRef.current = ecouleesMaintenant;
+        enregistrerLeDebat();
         if (!braise) return;
         setEcoule(ecouleesMaintenant);
-        if (partie.braiseDoitExploser(ecouleesMaintenant)) agir(() => partie.exploserLaBraise(ecouleesMaintenant));
+        if (partie.braiseDoitExploser(ecouleesMaintenant)) {
+          agir(() => partie.exploserLaBraise(ecouleesMaintenant));
+          revenir();
+        }
       }
       return (
         <section>
@@ -945,7 +974,8 @@ function EtapeDeJour({
             {duree !== null && (
               <Minuteur
                 minutes={duree}
-                surChangement={secondes => { secondesRestantes.current = secondes; }}
+                depart={repris}
+                surChangement={secondes => { secondesRestantes.current = secondes; enregistrerLeDebat(); }}
                 surTic={aChaqueSeconde}
                 pauseExterne={passage !== null}
               />
@@ -1203,8 +1233,34 @@ function RapportDesMorts({ partie, agir }: { partie: Partie; agir: (action: () =
  * @param minutes durée de départ (peut être fractionnaire : la suite du Sablier)
  * @param surChangement appelée avec le temps restant à chaque changement (Sablier)
  */
-function Minuteur({ minutes, surChangement, surTic, pauseExterne = false }: {
+/**
+ * Le minuteur d'une carte de nuit (Réunion des amoureux), enregistré à chaque seconde comme celui du débat :
+ * un rechargement le reprend où il en était.
+ * PATTERN : composant enveloppe. Le Minuteur reste générique (il ne connaît ni la partie ni le stockage) ; cette
+ * enveloppe lui branche l'enregistrement, et garde le temps écoulé dans une ref (sans redessiner).
+ */
+function MinuteurDeNuit({ partie, carte, minutes }: { partie: Partie; carte: string; minutes: number }) {
+  const ecoule = useRef(0);
+  const restantes = useRef(Math.round(minutes * 60));
+  // useState paresseux : la lecture du stockage n'a lieu qu'au montage, le seul moment où le Minuteur la lit.
+  const [repris] = useState(() => lireMinuteur(partie.tour, partie.debutPhase, carte));
+  function enregistrer() {
+    ecrireMinuteur({ tour: partie.tour, debut: partie.debutPhase, carte, ecoule: ecoule.current, restantes: restantes.current });
+  }
+  return (
+    <Minuteur
+      minutes={minutes}
+      depart={repris}
+      surTic={secondes => { ecoule.current = secondes; enregistrer(); }}
+      surChangement={secondes => { restantes.current = secondes; enregistrer(); }}
+    />
+  );
+}
+
+function Minuteur({ minutes, depart, surChangement, surTic, pauseExterne = false }: {
   minutes: number;
+  /** Reprise après un rechargement : le temps déjà écoulé et le temps affiché. Lu au montage seulement. */
+  depart?: { ecoule: number; restantes: number };
   surChangement?: (secondes: number) => void;
   /** Appelée à chaque seconde RÉELLEMENT écoulée (pause et « +1 min » ne la faussent pas) : la braise sacrée. */
   surTic?: (secondesEcoulees: number) => void;
@@ -1212,10 +1268,10 @@ function Minuteur({ minutes, surChangement, surTic, pauseExterne = false }: {
   pauseExterne?: boolean;
 }) {
   // Math.round : 125 / 60 * 60 peut donner 124,99999… en virgule flottante.
-  const [secondesRestantes, setSecondesRestantes] = useState(Math.round(minutes * 60));
+  const [secondesRestantes, setSecondesRestantes] = useState(depart?.restantes ?? Math.round(minutes * 60));
   const [enMarche, setEnMarche] = useState(true);
   // Secondes écoulées depuis le début, hors pauses. Une ref : elle ne doit pas redessiner l'écran.
-  const ecoulees = useRef(0);
+  const ecoulees = useRef(depart?.ecoule ?? 0);
   // POURQUOI une ref vers surTic : l'intervalle est créé une fois ; sans elle, il appellerait la version du
   // rappel du PREMIER rendu (closure périmée), qui lit un état de la partie déjà dépassé.
   const dernierTic = useRef(surTic);
@@ -1256,9 +1312,10 @@ function Minuteur({ minutes, surChangement, surTic, pauseExterne = false }: {
     };
   }, [enMarche, pauseExterne, estTermine]);
 
-  // Au montage : le parent apprend que le compte repart de zéro (un second débat, une plaidoirie).
+  // Au montage : le parent apprend d'où part le compte. Zéro pour un nouveau débat (ou une plaidoirie) ;
+  // le temps déjà écoulé pour un débat repris après un rechargement.
   useEffect(() => {
-    dernierTic.current?.(0);
+    dernierTic.current?.(ecoulees.current);
   }, []);
 
   // FLUX : le temps restant ne vit QUE dans ce composant. Pour que « Passer au vote » le lise,

@@ -18,6 +18,7 @@ function verrouilles(): Donnees {
     hybrides: "eveilles",
     choixHybride: true,
     priseDOtage: true,
+    evenementsDesactives: [],
     relique: "temple-divin",
     verrou: true,
     ficheJoueur: true

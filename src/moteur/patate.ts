@@ -36,6 +36,8 @@ export const PASSES_MAX = 15;
 export const PLAFOND = 20;                     // explosion absolue au 20ᵉ passage
 export const ATTENTE_DE_SECURITE = 20;         // secondes de garde au-delà desquelles le passage est sûr
 export const ATTENTE_AVANT_DE_PASSER = 10;     // secondes avant lesquelles l'oracle ne peut pas la passer
+/** Le début de l'annonce d'une explosion entre les mains d'un joueur : Annuler la reconnaît au journal. */
+export const ANNONCE_EXPLOSION = "La braise sacrée explose";
 const TEMPS_MIN = 3 * 60;
 const TEMPS_MAX = 8 * 60;
 
@@ -86,7 +88,7 @@ export function exploserLaBraise(partie: Partie, ecoule: number): boolean {
   // Chez l'oracle : il « meurt », personne n'est éliminé, et c'est l'apocalypse.
   if (etat.detenteur === ORACLE) {
     partie.conclureUnJeuDuVote(undefined, {
-      annonce: "La braise sacrée explose entre les mains de l'oracle : c'est lui qui « meurt », personne n'est éliminé.",
+      annonce: `${ANNONCE_EXPLOSION} entre les mains de l'oracle : c'est lui qui « meurt », personne n'est éliminé.`,
       retour: "debat"
     });
     partie.perdreLesPouvoirs();
@@ -94,16 +96,27 @@ export function exploserLaBraise(partie: Partie, ecoule: number): boolean {
   }
   const porteur = partie.joueur(etat.detenteur);
   const conclu = partie.conclureUnJeuDuVote(porteur, {
-    annonce: `La braise sacrée explose entre les mains de ${porteur.nom} !`,
+    annonce: `${ANNONCE_EXPLOSION} entre les mains de ${porteur.nom} !`,
     retour: "debat"
   });
   if (!conclu) {
     // Mort payée : la braise est « rechargée », et le porteur la garde.
-    etat.cible = entierEntre(partie, Math.min(etat.passes + 1, PLAFOND), PLAFOND);
-    etat.tempsExplosion = ecoule + entierEntre(partie, 60, 180);
-    etat.depuis = ecoule;
+    rechargerLaBraise(partie, ecoule);
   }
   return conclu;
+}
+
+/**
+ * Recharge la braise : un nouveau passage d'explosion et un nouveau temps, entre 1 et 3 minutes plus tard, tous
+ * deux secrets. Le porteur la garde, et son attente repart de zéro.
+ * RÉUTILISABLE : la mort payée (l'or) et la relance par l'oracle (Partie.relancerLaBraise) passent par ici.
+ */
+export function rechargerLaBraise(partie: Partie, ecoule: number): void {
+  const etat = etatDe(partie);
+  if (!etat) return;
+  etat.cible = entierEntre(partie, Math.min(etat.passes + 1, PLAFOND), PLAFOND);
+  etat.tempsExplosion = ecoule + entierEntre(partie, 60, 180);
+  etat.depuis = ecoule;
 }
 
 /** L'oracle passe la braise à `versId`, après `ecoule` secondes de débat. */
@@ -144,4 +157,43 @@ export function passerLaBraise(partie: Partie, versId: string | undefined, ecoul
   partie.log({ type: "action", source: "braise", texte: `La braise passe de ${nomDuPorteur} à ${nomDuReceveur}.` });
   // Le tag passe par donnerTag comme tous les autres (journal, règles de réception).
   if (cible) donnerTag(partie, cible, "braise", { source: "braise", expire: "aube" });
+}
+
+/**
+ * Correction de l'oracle (page Manip) : la braise est chez `versId`, sans que ce soit un passage.
+ * POURQUOI ici et pas en déplaçant le tag « braise » : le moteur suit le porteur dans etatDuJour.braise, pas dans
+ * le tag (qui n'est que l'affichage). Déplacer le tag seul faisait exploser la braise chez l'ANCIEN porteur.
+ * ATTENTION : ni le nombre de passages ni l'heure de réception ne changent : on corrige la table, sans donner au
+ * nouveau porteur une garde de 20 s qu'il n'a pas faite, ni compter un passage qui n'a pas eu lieu.
+ */
+export function deplacerLaBraise(partie: Partie, versId: string): void {
+  const etat = etatDe(partie);
+  if (!etat) throw new Error("Aucune braise en jeu aujourd'hui.");
+  const cible = partie.joueur(versId);
+  if (!cible.vivant) throw new Error(`${cible.nom} est mort : il ne peut pas tenir la braise.`);
+  if (etat.detenteur !== ORACLE) partie.retirerTag(partie.joueur(etat.detenteur), "braise", 0);
+  etat.detenteur = cible.id;
+  partie.log({ type: "action", source: "oracle", joueur: cible.id, texte: `✋ L'oracle donne la braise à ${cible.nom}.` });
+  donnerTag(partie, cible, "braise", { source: "braise", expire: "aube" });
+}
+
+/**
+ * Correction de l'oracle : le porteur quitte la partie (Manip → Sortir, ou Tuer), la braise revient à l'oracle.
+ * POURQUOI l'oracle et pas le voisin : c'est la règle déjà écrite pour lui. Au passage suivant, il la donne au
+ * maire (ou à un vivant au hasard), sans choisir. Laissée chez un absent, elle exploserait sans tuer personne et
+ * ferait sauter le vote.
+ * ATTENTION : comme deplacerLaBraise, aucun passage n'est compté et l'heure de réception ne change pas.
+ */
+export function confierLaBraiseALOracle(partie: Partie): void {
+  const etat = etatDe(partie);
+  if (!etat || etat.detenteur === ORACLE) return;
+  const ancien = partie.joueur(etat.detenteur);
+  partie.retirerTag(ancien, "braise", 0);
+  etat.detenteur = ORACLE;
+  partie.log({ type: "action", source: "oracle", joueur: ancien.id, texte: `✋ ${ancien.nom} n'est plus là : la braise revient à l'oracle.` });
+}
+
+/** Ce joueur tient-il la braise du jour ? */
+export function tientLaBraise(partie: Partie, id: string): boolean {
+  return etatDe(partie)?.detenteur === id;
 }

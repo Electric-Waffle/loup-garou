@@ -12,6 +12,45 @@ export function melanger<T>(liste: T[], aleatoire: Aleatoire = Math.random): T[]
 }
 
 /**
+ * Une partie jouée d'avance ? Les loups gagnent dès qu'ils sont au moins aussi nombreux que les autres
+ * (victoire.ts). Renvoie un avertissement pour Préparer, ou undefined si la table tient.
+ * POURQUOI un avertissement et pas une interdiction : l'oracle peut vouloir une partie courte, ou compter sur
+ * un Salvateur, une Sorcière. C'est lui qui décide ; l'application dit seulement ce qui va se passer.
+ * @param hybrides les titres des cartes distribuées qui PEUVENT rejoindre les loups (voir hybridesQuiPeuventBasculer).
+ *                 Testés seulement si la table tient sans eux : l'avertissement est alors au conditionnel.
+ * POURQUOI le pire cas (tous les hybrides basculent) : c'est celui que l'oracle doit connaître. Un seul qui
+ * bascule suffit souvent, mais le dire carte par carte noierait l'avertissement.
+ */
+export function partieJoueeDAvance(nbJoueurs: number, nbLoups: number, hybrides: string[] = []): string | undefined {
+  const certain = issue(nbJoueurs, nbLoups);
+  if (certain) return `Avec ${nbJoueurs} joueurs et ${nbLoups} loups, les loups gagnent ${certain}.`;
+  if (!hybrides.length) return undefined;
+  const possible = issue(nbJoueurs, nbLoups + hybrides.length);
+  if (!possible) return undefined;
+  const qui = hybrides.length === 1 ? `${hybrides[0]} rejoint` : `${hybrides.slice(0, -1).join(", ")} et ${hybrides.at(-1)} rejoignent`;
+  return `Si ${qui} les loups, ils gagnent ${possible}.`;
+}
+
+/** Quand les loups gagnent-ils, à `nbLoups` contre le reste de la table ? undefined : la partie tient. */
+function issue(nbJoueurs: number, nbLoups: number): string | undefined {
+  const autres = nbJoueurs - nbLoups;
+  if (nbLoups >= autres) return "à la première aube, sans même tuer";
+  if (nbLoups >= autres - 1) return "dès leur première victime, si personne ne la sauve";
+  return undefined;
+}
+
+/**
+ * Parmi les cartes distribuées, celles qui peuvent passer chez les loups pendant la partie : les hybrides qui
+ * choisissent leur camp la nuit 1 (Fée, Prêtre pur, Beau Parleur) et le Rat, s'il est mordu. Sans le choix de
+ * camp (option), aucun ne bascule : le Rat mordu ne peut que mordre un loup.
+ * RÉUTILISABLE : la liste vient du registre (Role.choisitSonCamp) ; un nouvel hybride y entre tout seul.
+ */
+export function hybridesQuiPeuventBasculer(cartes: string[], choixHybride: boolean): string[] {
+  if (!choixHybride) return [];
+  return cartes.filter(alias => ROLES[alias]?.choisitSonCamp || alias === "rat");
+}
+
+/**
  * Compose la liste des cartes pour n joueurs à partir des rôles activés :
  *  1. camp des loups : nbLoups cartes, les loups imposés par la relique (Bâton d'or : le Loup voyante),
  *     puis un mélange au hasard de loups spéciaux et de Loups-Garous ;
