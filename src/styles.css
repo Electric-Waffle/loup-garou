@@ -1099,3 +1099,14 @@ button.khipu-case:disabled { cursor: default; opacity: .55; }
 /* La table dans la fenêtre de choix : carrée, et jamais plus haute que l'écran. */
 .table-manip .table { max-width: min(100%, 60dvh); }
 .fiche-express-nom { font-family: var(--police-titres); font-size: 1.15rem; color: var(--texte); letter-spacing: .04em; }
+
+/* ---------- Modale « Difficulté » (Difficulte.tsx) ---------- */
+.difficulte h3 { margin-top: 1rem; color: var(--accent); }
+.difficulte h4 { margin: 0 0 .3rem; color: var(--texte-doux); font-weight: 400; }
+.difficulte-niveaux { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin-bottom: .5rem; }
+.difficulte-niveaux .bouton { padding: .5rem .3rem; }
+/* Trois colonnes sur grand écran ; au téléphone, elles passent les unes sous les autres. */
+.difficulte-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; }
+.difficulte-cartes, .difficulte-options { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.difficulte-cartes li { display: flex; align-items: center; gap: .45rem; }
+.difficulte-cartes li span:nth-child(2) { flex: 1; }

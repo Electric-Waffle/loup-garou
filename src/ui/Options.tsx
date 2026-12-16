@@ -23,14 +23,16 @@
  *      → App se redessine avec les nouvelles données et les sauvegarde (useEffect)
  *      → Options et CarteReglable se redessinent avec la case décochée.
  *
- *  PATTERN : composants contrôlés. Options ne garde AUCUN état : elle affiche `donnees`
- *  et demande les changements à son parent via `modifier`.
+ *  PATTERN : composants contrôlés. Options ne garde aucun état de RÉGLAGE : elle affiche `donnees`
+ *  et demande les changements à son parent via `modifier`. Son seul état local dit si la modale
+ *  « Difficulté » (Difficulte.tsx) est ouverte.
  *  PATTERN : composition. <CarteReglable> et <LigneJoueur> ne savent pas comment les
  *  réglages sont rangés : ils reçoivent une fonction `regler(patch)` et l'appellent.
  *  Seule la page Options sait construire le nouvel objet `donnees`.
  * ===================================================================================== */
 
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
+import { Difficulte } from "./Difficulte";
 import { LISTE_EVENEMENTS } from "../moteur/evenements";
 import { MODES_HYBRIDES, type ModeHybrides } from "../moteur/hybrides";
 import type { Partie } from "../moteur/partie";
@@ -60,6 +62,17 @@ export function Options({ donnees, modifier, partie, faireEntrer, arreter }: {
   /** Efface la partie en cours (App demande confirmation). */
   arreter: () => void;
 }) {
+  // La modale « Difficulté » est ouverte. Seul état de la page : il ne concerne que l'affichage, pas les réglages.
+  const [difficulteOuverte, setDifficulteOuverte] = useState(false);
+  const partieEnCours = partie !== null && partie.phase !== "fin";
+  // POURQUOI bloquer « Activer » ici : les options valent aussi pour la partie en cours (App.tsx), qui changerait
+  // de règles en plein jeu. Et le verrou garderait l'ancienne distribution, en désaccord avec les cartes tirées.
+  const difficulteBloquee = partieEnCours
+    ? "Une partie est en cours : arrêtez-la ou finissez-la avant d'activer un mélange."
+    : donnees.verrou
+      ? "Les rôles sont verrouillés (page Préparer) : déverrouillez-les avant d'activer un mélange."
+      : undefined;
+
   /** Coche ou décoche un événement pour la soirée. */
   function basculerEvenement(alias: string) {
     const desactives = donnees.evenementsDesactives;
@@ -207,6 +220,15 @@ export function Options({ donnees, modifier, partie, faireEntrer, arreter }: {
 
             <button className="bouton bouton-danger" onClick={arreter}>Arrêter la partie</button>
           </Reglage>
+        )}
+        <Reglage
+          titre="Difficulté"
+          aide="Tire un mélange de cartes, d'options, de relique et d'événements pour une partie facile, moyenne, difficile ou complète. Rien ne change avant « Activer »."
+        >
+          <button className="bouton" onClick={() => setDifficulteOuverte(true)}>🎚️ Choisir…</button>
+        </Reglage>
+        {difficulteOuverte && (
+          <Difficulte donnees={donnees} modifier={modifier} bloque={difficulteBloquee} fermer={() => setDifficulteOuverte(false)} />
         )}
         <Reglage titre="Débat (minutes)">
           <input

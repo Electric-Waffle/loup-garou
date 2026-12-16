@@ -19,6 +19,7 @@
  *  (un état "chargement en cours", puis l'appel dans un useEffect).
  * ===================================================================================== */
 
+import type { Melange } from "../moteur/difficulte";
 import { MODE_HYBRIDES_PAR_DEFAUT, type ModeHybrides } from "../moteur/hybrides";
 import { RELIQUE_PAR_DEFAUT, RELIQUES } from "../moteur/reliques";
 import { LISTE_ROLES, ROLES } from "../moteur/roles";
@@ -363,6 +364,33 @@ export function respecterLeVerrou(avant: Donnees, apres: Donnees): Donnees {
     table: memesAssis ? apres.table : avant.table,
     distribution: avant.distribution,
     nbLoups: avant.nbLoups
+  };
+}
+
+/**
+ * Les réglages après « Activer » dans la modale Difficulté : le mélange remplace les cartes activées, le nombre
+ * de loups, les options, la relique et les événements retirés. Le reste (joueurs, table, titres et images des
+ * cartes, durée du débat, fiche du joueur) ne change pas.
+ * PATTERN : fonction pure, comme respecterLeVerrou : testable sans navigateur.
+ * POURQUOI vider la distribution : les cartes distribuées ne sont peut-être plus activées. Préparer redistribuera.
+ * ATTENTION : la modale refuse d'activer quand les rôles sont verrouillés. Le verrou garderait l'ancienne
+ * distribution et l'ancien nombre de loups, en désaccord avec les nouvelles cartes.
+ */
+export function appliquerMelange(donnees: Donnees, melange: Melange): Donnees {
+  // CONCEPT : Object.fromEntries reconstruit l'objet des cartes à partir de paires [alias, réglage]. Chaque
+  // réglage est copié (titre et image gardés) ; seule la case « active » change.
+  const cartes = Object.fromEntries(LISTE_ROLES.map(role => {
+    const reglage = donnees.cartes[role.alias] ?? { active: true };
+    return [role.alias, { ...reglage, active: melange.cartes.includes(role.alias) }];
+  }));
+  return {
+    ...donnees,
+    ...melange.options,
+    cartes,
+    nbLoups: melange.nbLoups,
+    relique: melange.relique,
+    evenementsDesactives: melange.evenementsDesactives,
+    distribution: {}
   };
 }
 

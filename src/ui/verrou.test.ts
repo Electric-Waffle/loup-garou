@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { respecterLeVerrou, type Donnees } from "./stockage";
+import { genererMelange } from "../moteur/difficulte";
+import { appliquerMelange, respecterLeVerrou, type Donnees } from "./stockage";
 
 const joueur = (id: string) => ({ id, nom: id.toUpperCase(), image: "" });
 
@@ -53,4 +54,25 @@ test("Verrou : on peut toujours le retirer, et sans lui rien n'est retenu", () =
   assert.equal(respecterLeVerrou(avant, { ...avant, verrou: false }).verrou, false);
   const libre = { ...avant, verrou: false };
   assert.deepEqual(respecterLeVerrou(libre, { ...libre, distribution: {} }).distribution, {});
+});
+
+test("Difficulté : « Activer » remplace cartes, options, relique et événements, et garde le reste", () => {
+  const avant = { ...verrouilles(), verrou: false, cartes: { voyante: { active: false, titre: "Chamane" } } };
+  const melange = genererMelange("facile", 8, () => 0);
+  const apres = appliquerMelange(avant, melange);
+  for (const [alias, reglage] of Object.entries(apres.cartes)) {
+    assert.equal(reglage.active, melange.cartes.includes(alias), alias);
+  }
+  // Le titre personnalisé survit, même si la carte change d'état.
+  assert.equal(apres.cartes.voyante.titre, "Chamane");
+  assert.equal(apres.nbLoups, melange.nbLoups);
+  assert.equal(apres.relique, melange.relique);
+  assert.equal(apres.choixHybride, melange.options.choixHybride);
+  assert.equal(apres.hybrides, melange.options.hybrides);
+  assert.deepEqual(apres.evenementsDesactives, melange.evenementsDesactives);
+  // Les joueurs, la table et la durée du débat ne bougent pas ; la distribution est à refaire.
+  assert.deepEqual(apres.joueurs, avant.joueurs);
+  assert.deepEqual(apres.table, avant.table);
+  assert.equal(apres.dureeDebat, avant.dureeDebat);
+  assert.deepEqual(apres.distribution, {});
 });
